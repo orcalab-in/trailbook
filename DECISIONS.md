@@ -1,0 +1,340 @@
+# Decisions
+
+Technical decisions made during implementation, with the tradeoffs behind
+them. Entries are append-only; superseding a decision gets a new entry that
+references the old one rather than editing history.
+
+## M0-01: React Router 7.18.7, not React Router 8
+
+**Decision:** Pin `react-router` and the `@react-router/*` packages to
+`7.18.7` (current end of the v7 line) rather than `8.5.3` (current latest,
+released June 2026).
+
+**Why:** `PROJECT_SPEC.md` names "React Router 7" as the stack. Verified
+against the official docs and npm registry (2026-11-27):
+
+- `react-router@8` requires Node `>=22.22.0`. This machine runs Node
+  `22.14.0`. Upgrading Node is a reasonable ask later, but not a silent
+  dependency bump to make in Milestone 0.
+- v8's changes (middleware-on-by-default, route module splitting,
+  `react-router-dom` removal) don't affect anything Milestone 0 needs —
+  there are no loaders/actions/middleware yet.
+- v7.18.7 already supports the v8 behaviors as opt-in `future.v8_*` flags
+  (enabled in `react-router.config.ts`), so the eventual v7 → v8 upgrade
+  (once a Node 22.22+/24+ baseline is acceptable) should be a dependency
+  bump with no code changes.
+
+**Reversible:** Yes — bump the four `react-router`/`@react-router/*`
+versions to `^8` and remove the `future` block once Node is upgraded.
+
+## M0-02: TypeScript 5.9.3, not TypeScript 7
+
+**Decision:** Pin `typescript` to `5.9.3`, not the current `latest`
+dist-tag (`7.0.2`).
+
+**Why:** TypeScript 7.0 (released July 2026) is the new Go-based native
+compiler. Per Microsoft's own announcement, it does not yet ship a stable
+programmatic compiler API — `typescript-eslint` (and most editor/build
+tooling that imports `typescript` as a library) cannot run on it until
+7.1. Since Milestone 0 explicitly requires working lint + typecheck,
+shipping on 7.0 would mean either no type-aware linting or a brittle
+`@typescript/typescript6` alias workaround. 5.9.3 is the last fully
+tooling-compatible release and is what `typescript-eslint@8.74.0` and
+`@react-router/dev@7.18.7` both declare support for.
+
+**Revisit when:** `typescript-eslint` ships support for TS 7's compiler
+API (tracked upstream, expected around the 7.1 line).
+
+## M0-03: jsdom pinned to 29.1.1, not latest (31.0.1)
+
+**Decision:** `jsdom` (a Vitest peer, used for DOM-based unit tests) is
+pinned to `29.1.1`.
+
+**Why:** `jsdom@31` requires Node `^22.22.2 || ^24.15.0 || >=26.0.0`; this
+machine's Node `22.14.0` doesn't satisfy that and `npm install` emitted
+`EBADENGINE` warnings. `29.1.1` supports `^22.13.0`, which this machine
+does satisfy, with no loss of functionality for the smoke-level unit
+tests Milestone 0 needs.
+
+**Revisit when:** The dev/deploy Node version moves to 22.22+/24.15+/26+.
+
+## M0-04: Tailwind CSS v4, CSS-first configuration, no `tailwind.config.js`
+
+**Decision:** Use `tailwindcss@4.3.5` with `@tailwindcss/vite`, defining
+all design tokens in `app/app.css` via `@theme`, with no
+`tailwind.config.js`.
+
+**Why:** v4's documented, current configuration model is CSS-first. Design
+tokens (color, radius, shadow, type) are defined as CSS variables once in
+`@theme`/`:root`, so they're simultaneously real CSS variables (for
+non-Tailwind contexts) and Tailwind utilities (`bg-primary`,
+`rounded-lg`, `shadow-card`), with one source of truth. This matches the
+spec's explicit requirement: "Use CSS variables and Tailwind mapping. Do
+not hardcode colors throughout components."
+
+## M0-05: Dark mode via `data-theme` attribute, not Tailwind's default media query
+
+**Decision:** Override Tailwind's `dark:` variant with
+`@custom-variant dark (&:where([data-theme="dark"], [data-theme="dark"] *))`
+and drive it from a user-controlled toggle (`ThemeToggle`), persisted to
+`localStorage`, with an inline anti-flash script in `app/root.tsx`'s
+`<head>`.
+
+**Why:** Spec section 16 (Settings) and section 5 both expect a user
+setting, not just OS preference. Spec section 6 says to "prioritize a
+polished light theme in MVP" — light is still the default for new
+visitors (no stored preference → OS preference → light fallback), but
+dark is fully implemented, not a stub, since it was cheap to do correctly
+alongside the token system.
+
+## M0-06: No `tailwind-merge`; `cn()` is a thin `clsx` wrapper
+
+**Decision:** `app/lib/utils/cn.ts` only wraps `clsx`. No
+`tailwind-merge`.
+
+**Why:** `tailwind-merge` earns its keep when a component accepts a
+`className` prop that must _override_ the component's own conflicting
+utility classes (e.g. a consumer passing `bg-red-500` into a `<Card
+className="bg-surface">`). Nothing in Milestone 0 does that yet. Adding
+it preemptively would be exactly the unnecessary dependency the spec
+warns against (rule 14, "Do not over-engineer the MVP"). Add it the first
+time a component's `className` prop needs to win a conflict.
+
+## M0-07: Integration libraries (Supabase, Mapbox, Recharts) not installed yet
+
+**Decision:** `@supabase/supabase-js`, a Mapbox client, and `recharts`
+are named in `PROJECT_SPEC.md`'s stack but are **not** added as
+dependencies in Milestone 0.
+
+**Why:** Milestone 0's scope is the app shell and tooling — no auth, no
+map, no chart has anything to render yet. Installing them now would be
+dead weight until Milestones 1, 3 and 4 respectively. `.env.example`
+already reserves the environment variables each will need, with a
+comment noting which milestone activates them.
+
+## M0-08: `eslint-plugin-jsx-a11y` deferred
+
+**Decision:** Not included in the Milestone 0 ESLint config.
+
+**Why:** Its published `peerDependencies` cap `eslint` at `^9`; this
+project is on `eslint@10.16.0` (current stable, required for
+`typescript-eslint@8.74.0`'s flat-config API and
+`eslint-plugin-react-refresh@0.5.8`). Accessibility in Milestone 0 is
+handled manually instead (semantic landmarks, `aria-label`s on both nav
+regions, `aria-hidden` on decorative icons, a global `:focus-visible`
+ring, 44px+ touch targets). Revisit once `jsx-a11y` publishes ESLint 10
+support.
+
+## M0-09: Playwright browsers must be installed locally/in CI
+
+**Decision:** `playwright.config.ts` targets `chromium` and a
+`mobile-safari` (WebKit) project. Running `npm run test:e2e` requires
+`npx playwright install chromium webkit` once per machine — this is not
+automated as a `postinstall` hook.
+
+**Why:** Browser binaries are a ~270MB download; running it
+unconditionally on every `npm install` (including in contexts that never
+run e2e tests) is wasteful and was something rule 5 ("ask before
+introducing a paid service or non-trivial dependency") plus rule 14 argue
+against doing silently. It's documented in README.md's setup steps
+instead.
+
+## M0-10: Repository structure adapted from the spec's suggested layout
+
+**Decision:** Followed `PROJECT_SPEC.md` section 19's suggested structure
+for what exists today (`app/routes`, `app/components/ui`,
+`app/components/layout`, `app/lib`, `tests/unit`, `tests/e2e`), but did
+not pre-create empty `app/features/`, `app/services/`, `app/types/`,
+`supabase/`, or `docs/` subtrees.
+
+**Why:** Git doesn't track empty directories, and empty placeholder
+folders with no content would just be noise. Each will be created in the
+milestone that first populates it (e.g. `supabase/migrations/` in
+Milestone 1, `app/features/trips/` in Milestone 2).
+
+## M0-11: "More" section is a nested pathless layout route
+
+**Decision:** `/more/*` is implemented as a React Router `layout()` route
+(`app/routes/more/layout.tsx`, currently a pass-through `<Outlet />`)
+wrapping an index hub page and one route per sub-destination
+(expenses/gear/journal/templates/settings/export), rather than six flat
+top-level routes.
+
+**Why:** Matches spec section 5 ("Within a trip, use a trip-specific
+tab/navigation bar" — same nested-layout pattern will be reused for
+`/trips/:tripId/*` in Milestone 2) and keeps room to add a shared
+sub-header or breadcrumb to every "More" page later without touching each
+page file.
+
+## M0-12: `.env.example` uses Supabase's new publishable/secret keys
+
+**Decision:** `SUPABASE_PUBLISHABLE_KEY` / `SUPABASE_SECRET_KEY`, not the
+legacy `SUPABASE_ANON_KEY` / `SUPABASE_SERVICE_ROLE_KEY`.
+
+**Why:** Confirmed via Supabase's MCP server and docs
+(`guides/getting-started/migrating-to-new-api-keys`): Supabase now issues
+opaque `sb_publishable_...`/`sb_secret_...` keys alongside the legacy
+anon/service_role JWTs. Same privilege level and RLS behavior as before,
+but independently rotatable without touching the project's JWT signing
+secret. The project this app connects to (`ordhxnjzzezgxteayacv`) already
+has a `default` publishable key provisioned alongside its legacy `anon`
+key. Legacy keys still work, so this is purely a naming/forward-compat
+choice ahead of Milestone 1, not a functional one.
+
+## M1-01: UUID primary keys for `trips`/`trip_destinations`, not `bigint identity`
+
+**Decision:** `id uuid primary key default extensions.gen_random_uuid()`
+on both tables, despite the Postgres best-practices skill's general
+preference for sequential `bigint identity` (or UUIDv7) primary keys for
+index locality.
+
+**Why:** `PROJECT_SPEC.md` section 8 specifies UUID primary keys
+explicitly. The product spec overrides generic performance advice here;
+the dataset size for a personal trip-planning app (hundreds, not
+billions, of rows per user) makes the B-tree-locality cost of random
+UUIDv4 insertion immaterial in practice.
+
+## M1-02: Denormalized `user_id` on `trip_destinations`
+
+**Decision:** `trip_destinations.user_id` duplicates the owner already
+reachable via `trip_destinations.trip_id → trips.user_id`, rather than
+relying solely on a join.
+
+**Why:** Lets the `select`/`delete` RLS policies check ownership with a
+single indexed equality (`auth.uid() = user_id`) instead of a subquery
+join to `trips` on every row read. `insert`/`update` policies still
+additionally verify `trip_id` actually belongs to that same user (an
+`exists` subquery against `trips`), so a user can't attach a destination
+to someone else's trip by supplying their own `user_id` alongside a
+`trip_id` they don't own.
+
+## M1-03: `handle_new_user()`/`set_updated_at()` triggers use `security
+
+definer`/`security invoker` deliberately, not interchangeably
+
+**Decision:** `handle_new_user()` (creates a `profiles` row on signup) is
+`security definer`; `set_updated_at()` (bumps `trips.updated_at`) is
+`security invoker`. Both set `search_path = ''` explicitly.
+
+**Why:** A brand-new `auth.users` row has no corresponding `profiles` row
+yet, so the inserting principal can't satisfy `profiles`' own RLS via
+`security invoker` — `security definer` is required, not a shortcut.
+`set_updated_at()` has no such bootstrapping problem and runs fine as
+`security invoker`, which is the safer default (doesn't bypass RLS) and
+was kept that way. Per the Supabase security checklist, `security
+definer` functions in `public` get `EXECUTE` granted to `PUBLIC` by
+default; see M1-04.
+
+## M1-04: Revoked public `EXECUTE` on `handle_new_user()`
+
+**Decision:** Added migration `revoke_public_execute_handle_new_user`
+revoking `execute` on `public.handle_new_user()` from `public`, `anon`,
+`authenticated`.
+
+**Why:** `get_advisors(type="security")` flagged it as externally
+callable via `/rest/v1/rpc/handle_new_user`. In practice a trigger
+function (`returns trigger`) can't be invoked that way — Postgres
+restricts trigger functions to trigger-only invocation — but the fix
+costs nothing and closes the advisor finding as defense in depth rather
+than leaving a real warning unaddressed.
+
+## M1-05: `rls_auto_enable()` advisor finding is pre-existing, out of scope
+
+**Decision:** Left `public.rls_auto_enable()` alone despite the same
+security-definer/public-EXECUTE advisor pattern as M1-04.
+
+**Why:** `pg_get_functiondef` confirms it's a Supabase-platform-managed
+`event trigger` function (not created by this project, not part of any
+migration here) that auto-enables RLS on newly created `public` tables as
+a safety net. Like a trigger function, an event-trigger function can't
+actually be invoked as a direct RPC call regardless of the EXECUTE grant.
+Modifying platform-managed infrastructure outside this project's
+migration history is out of scope.
+
+## M1-06: Explicit `GRANT`s to `authenticated` were required alongside RLS
+
+**Decision:** Added migration `grant_authenticated_table_access` granting
+`select, update` on `profiles` and `select, insert, update, delete` on
+`trips`/`trip_destinations` to the `authenticated` role. Nothing granted
+to `anon` (it has no policies on these tables, so it would see 0 rows
+either way).
+
+**Why:** Discovered empirically: the two-user RLS verification script
+(below) initially failed every read/write with "permission denied for
+table trips" even though RLS policies were correct. New tables don't
+automatically get PostgREST-role grants — RLS controls _which rows_ a
+role can see once it can reach the table at all; the table-level `GRANT`
+controls whether it can reach the table in the first place. Both are
+required; this project's migrations hadn't included the latter until
+this was caught during verification.
+
+## M1-07: RLS verified empirically with two real signed-up users, not just advisors
+
+**Decision:** Beyond `get_advisors`, ran a throwaway script
+(`@supabase/supabase-js` admin client to create/delete two test users,
+publishable-key clients signed in as each) that: confirms each user's
+`profiles` row is auto-created; confirms each can insert/read only their
+own `trips`; confirms cross-user `select`/`update` on another user's trip
+return zero rows/no error (not a thrown "access denied", matching
+Postgres RLS semantics); confirms a user can't attach a `trip_destination`
+to another user's trip even when supplying their own `user_id`. Test
+users were deleted afterward (cascade removes their `profiles`/`trips`
+rows too). Not committed to the repo — it was a one-off verification run
+against the live project, not a maintained test suite.
+
+**Why:** Spec rule 9 ("test RLS with multiple users or simulated
+ownership") asks for this explicitly, and it's what caught M1-06 — the
+advisor tooling alone would not have surfaced the missing `GRANT`s.
+
+## M1-08: Auth forms use native React Router `<Form>` + server-side Zod, not React Hook Form
+
+**Decision:** Sign-in/sign-up are plain progressive-enhancement `<Form
+method="post">`s validated server-side with `zod` (`app/lib/validation/`).
+React Hook Form (named in the spec's stack) is not used for these two
+pages.
+
+**Why:** Two fields (email/password) get full value from native HTML
+validation attributes (`required`, `type="email"`, `minLength`) plus
+server-side Zod parsing of `formData` (which is required regardless of
+any client-side library, since client validation is never trustworthy on
+its own). React Hook Form's value is in richer client-side UX for larger,
+more dynamic forms — the create/edit-trip form (spec 7.4) is a better
+first use of it. `zod` itself was added now since every action needs
+server-side input validation starting with auth.
+
+## M1-09: Migrations applied directly to the remote project via MCP, no local Supabase CLI/Docker
+
+**Decision:** Every Milestone 1 migration was written by hand as SQL,
+applied directly to the live project with `apply_migration`, then saved
+as a matching local `.sql` file under `supabase/migrations/` using the
+exact version timestamp `list_migrations` reports for it.
+
+**Why:** No local Supabase CLI and no running Docker daemon on this
+machine (`which supabase` empty, `docker info` fails), which rules out
+the normally-preferred local-first workflow (`execute_sql` for fast
+iteration, then `supabase db pull` to generate a clean migration file).
+Applying straight to the remote project means each migration's SQL has to
+be correct up front — acceptable here since each one is small and was
+advisor-checked immediately after applying.
+
+## M1-10: Production/`start` loads `.env.local` via Node's `--env-file-if-exists`, not a runtime dependency
+
+**Decision:** `npm run start` and `npm run test:e2e` run as
+`node --env-file-if-exists=.env.local <bin> ...` instead of adding
+`dotenv`/`dotenv-cli` as a dependency.
+
+**Why:** `npm run dev` already gets `process.env.*` populated from
+`.env.local` for free (Vite's dev server loads env files into the dev
+process). `npm run start` runs the built server via `react-router-serve`,
+a plain Node process with no such loading — confirmed by testing it
+directly: `process.env.SUPABASE_URL` was `undefined` and the root loader
+threw. Node 22.9+ ships `--env-file-if-exists`, which loads the file only
+if present and is silently a no-op otherwise — required, since a real
+deployment has no `.env.local` and expects the hosting platform to inject
+env vars directly into `process.env`. Verified both paths: locally with
+`.env.local` present (curl against `/` and `/auth/sign-in` after `npm run
+build && npm run start`, hitting the real Supabase project), and the
+flag's documented no-op behavior covers the deployed case. Playwright's
+`test:e2e` needs the same treatment since its `webServer` spawns `npm run
+build && npm run start` as a child process, and its own global setup
+(`tests/e2e/global-setup.ts`) needs `SUPABASE_SECRET_KEY` directly too.

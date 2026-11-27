@@ -1,0 +1,258 @@
+# Implementation Plan
+
+Tracks milestone progress for Trailbook against `PROJECT_SPEC.md` section 16. Work proceeds one milestone at a time; each stops for approval before
+the next starts (spec section 20 / rule 3).
+
+Status legend: ✅ done · 🚧 in progress · ⬜ not started
+
+---
+
+## Milestone 0 — Project foundation ✅
+
+**Scope:** inspect the repo, scaffold the app, set up tooling, build a
+responsive app shell with placeholder pages. No auth, no data, no AI.
+
+### Tasks
+
+- [x] Review `PROJECT_SPEC.md`, inspect the (empty) repository.
+- [x] Verify current stable dependency versions against the npm registry
+      and official docs (see `DECISIONS.md`) rather than assume them.
+- [x] Scaffold React Router 7 in framework mode (SSR) with TypeScript.
+- [x] Set up Tailwind CSS v4 and design tokens (color, radius, shadow,
+      type, motion, focus ring) as CSS variables mapped to Tailwind
+      utilities; light + dark themes.
+- [x] Build the responsive app shell: desktop left sidebar, mobile bottom
+      nav (5 items), header with a working theme toggle.
+- [x] Add placeholder pages for all 5 primary destinations plus the 6
+      "More" sub-destinations, each clearly labeled with which milestone
+      implements it — no fake controls.
+- [x] Set up ESLint (flat config, type-aware), Prettier, Vitest +
+      Testing Library, Playwright.
+- [x] Add `.env.example` reserving variables for Supabase/Mapbox/AI,
+      unused by this milestone.
+- [x] Write `IMPLEMENTATION_PLAN.md` and `DECISIONS.md`.
+- [x] Verify lint, typecheck, unit tests, e2e tests and production build
+      all pass.
+
+### Acceptance criteria
+
+- [x] `npm run build` succeeds (client + server bundles).
+- [x] `npm run typecheck` passes with no errors.
+- [x] `npm run lint` passes with no errors.
+- [x] `npm run format:check` passes.
+- [x] `npm run test` passes (5 unit tests).
+- [x] `npm run test:e2e` passes on Chromium and WebKit/mobile viewport.
+- [x] `npm run start` serves the production build; `/`, `/trips`,
+      `/explore`, `/bucket-list`, `/more`, `/more/expenses` all return
+      200, and an unknown path returns 404.
+- [x] All 5 primary nav items are reachable on both mobile (bottom nav)
+      and desktop (sidebar) layouts.
+- [x] No feature claims to work that doesn't; every placeholder page
+      says plainly what's missing and which milestone adds it.
+
+### What was built
+
+- **App:** React Router 7.18.7 (framework mode, SSR on), TypeScript 5.9.3,
+  Vite 8.4.0.
+- **Styling:** Tailwind CSS v4.3.5, CSS-first config, tokens in
+  `app/app.css`, Inter font.
+- **Shell:** `app/components/layout/` — `AppShell`, `DesktopSidebar`,
+  `MobileBottomNav`, `Header`, `ThemeToggle`, `PageHeader`, `BackLink`.
+- **UI primitives:** `app/components/ui/` — `Button`, `Card`,
+  `EmptyState`.
+- **Routes:** `/`, `/trips`, `/explore`, `/bucket-list`, `/more` (hub) +
+  `/more/{expenses,gear,journal,templates,settings,export}`.
+- **Tooling:** ESLint 10 flat config (type-aware + react-hooks +
+  react-refresh), Prettier with the Tailwind class-sorting plugin,
+  Vitest + Testing Library + jsdom, Playwright (Chromium + WebKit).
+- **Icons:** lucide-react. **Utilities:** clsx-based `cn()`.
+
+See `DECISIONS.md` for the reasoning behind every version pin and
+deviation from `PROJECT_SPEC.md`'s literal stack list.
+
+### Known follow-ups (not blockers)
+
+- Playwright browsers (`npx playwright install chromium webkit`) must be
+  installed once per machine/CI runner; not run automatically.
+- Node is pinned to `>=22.12.0` in `package.json#engines`; the spec's
+  "React Router 7" choice (see `DECISIONS.md` M0-01) means this project
+  does not yet require the newer `22.22+` that React Router 8 / jsdom 31
+  would need.
+
+---
+
+## Milestone 1 — Auth and database ✅
+
+**Scope:** schema + RLS for `profiles`/`trips`/`trip_destinations`; a
+typed Supabase client for SSR; sign in/sign up/sign out; the whole app
+shell gated behind a session; a real profile settings page. No trips UI,
+no itinerary, no budget — those stay placeholders until Milestone 2+.
+
+### Tasks
+
+- [x] Schema migrations for `profiles`, `trips`, `trip_destinations`
+      (spec section 8), with RLS enabled from the first migration.
+- [x] Fix the two gaps RLS alone doesn't cover: public `EXECUTE` on a
+      `security definer` trigger function (advisor-flagged), and missing
+      table-level `GRANT`s to `authenticated` (not flagged by advisors —
+      found only by the two-user verification run).
+- [x] Generate and commit typed Supabase types
+      (`app/lib/supabase/database.types.ts`); typed browser/server clients
+      (`app/lib/supabase/browser.ts`, `server.ts`) using `@supabase/ssr`'s
+      cookie-based SSR pattern; a `requireSession()` helper for
+      loaders/actions.
+- [x] RLS policy tests using two real signed-up users (not just advisors).
+- [x] Auth pages (sign in / sign up) and sign-out, with Zod-validated
+      actions; session enforcement on the whole authenticated app shell
+      (`app/routes/app-layout.tsx`), with auth pages themselves outside
+      that gate.
+- [x] Profile settings page (display name, home currency, date format,
+      timezone) reading/writing the real `profiles` row, plus sign out.
+- [x] Fix local production/e2e env loading (`.env.local` wasn't reaching
+      `npm run start`'s Node process — see `DECISIONS.md` M1-10).
+- [x] Unit tests for the Zod validation schemas; e2e tests for the auth
+      redirect gate, sign-in failure, sign-up client-side validation, and
+      a real settings round-trip, all against the live Supabase project.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check` pass.
+- [x] `npm run test` passes (11 unit tests).
+- [x] `npm run test:e2e` passes on Chromium and WebKit/mobile viewport
+      (12 tests), against the real Supabase project.
+- [x] `npm run build` succeeds; `npm run start` correctly reaches
+      Supabase in production mode (verified with `curl`: `/` redirects
+      anonymous visitors to `/auth/sign-in`; `/auth/sign-in` returns 200).
+- [x] Two-user RLS verification: each user's `profiles` row is
+      auto-created; each can insert/read only their own `trips`; a
+      cross-user `select`/`update` on another user's trip touches 0 rows
+      (not a thrown error — correct Postgres RLS semantics); a user
+      cannot attach a `trip_destination` to another user's trip even when
+      supplying their own `user_id`.
+- [x] `get_advisors(type="security")` has no findings introduced by this
+      milestone (the one remaining finding, `rls_auto_enable()`, is
+      pre-existing Supabase platform infrastructure — see `DECISIONS.md`
+      M1-05).
+- [x] No fake controls: every field in Settings reads/writes a real
+      database column; there is no "Delete account" or other control that
+      doesn't yet do anything.
+
+### What was built
+
+- **Schema** (`supabase/migrations/`): `profiles` (1:1 with
+  `auth.users`, auto-created by a `handle_new_user()` trigger),
+  `trips`, `trip_destinations` — all with RLS from their first
+  migration. Two follow-up migrations close gaps the advisor and manual
+  verification found (`revoke_public_execute_handle_new_user`,
+  `grant_authenticated_table_access`).
+- **Supabase client layer** (`app/lib/supabase/`): `database.types.ts`
+  (generated), `server.ts` (`createServerClient` + cookie adapter,
+  per-request), `browser.ts` (`useSupabaseBrowserClient()`, reads
+  project URL/key from the root loader), `session.ts`
+  (`getSessionUser`/`requireSession`, via `getClaims()`).
+- **Auth** (`app/routes/auth/`): `sign-up.tsx`, `sign-in.tsx`,
+  `sign-out.tsx` (action-only resource route) — outside the authenticated
+  app shell, each a plain `<Form>` + Zod-validated action
+  (`app/lib/validation/auth.ts`).
+- **Session gate:** `app/routes/app-layout.tsx`'s loader calls
+  `requireSession()`; every route nested under it requires a session.
+- **Settings:** `app/routes/more/settings.tsx` now loads/updates the real
+  `profiles` row (`app/lib/validation/profile.ts`) and signs out.
+- **Tests:** `tests/unit/validation-{auth,profile}.test.ts`;
+  `tests/e2e/auth.spec.ts`, updated `tests/e2e/navigation.spec.ts`
+  (signs in first), `tests/e2e/global-setup.ts` (idempotently ensures one
+  fixed e2e test account exists via the admin API).
+
+See `DECISIONS.md` M1-01 through M1-10 for the reasoning behind each
+schema/security/tooling choice.
+
+### Known follow-ups (not blockers)
+
+- No password reset / forgot-password flow yet — out of this milestone's
+  stated scope (sign in/up, session handling, profile settings).
+- No dedicated first-time-setup wizard; new users get the schema
+  defaults (INR, `YYYY-MM-DD`) and edit them immediately in Settings,
+  which satisfies the spec's onboarding requirement minimally rather than
+  as a separate flow.
+- The e2e test account (`e2e-test@trailbook.local`) persists in the
+  Supabase project between runs by design (see M1-09-style reasoning:
+  reused, not recreated, to avoid email-confirmation complications).
+
+---
+
+## Milestone 2 — Trips ⬜
+
+- Trip list with active/upcoming/past/archived filters, search, sort.
+- Create/edit trip form (React Hook Form + Zod) — name, destinations
+  (multiple), tentative dates, status, budget, currency, timezone, tags.
+- Trip overview page (budget summary, readiness indicators placeholder
+  until Milestones 4–6 feed it real data).
+- Destination management (add/remove/reorder `trip_destinations`).
+- Archive/restore.
+
+**Deliverable:** complete trip lifecycle (spec section 7.3–7.5).
+
+## Milestone 3 — Itinerary and places ⬜
+
+- Day-based itinerary timeline; add/edit/duplicate/reorder entries;
+  move entries between days; overlap warnings (non-blocking).
+- Places CRUD, global or trip-scoped; map provider interface
+  (`app/lib/maps/`) behind which Mapbox lives — first real use of the
+  `MAPBOX_PUBLIC_TOKEN` env var, with a graceful no-map fallback if unset.
+- Must-try items, convertible to/from places and itinerary entries
+  without duplicating data.
+
+**Deliverable:** a usable trip planner (spec section 7.6–7.8).
+
+## Milestone 4 — Budget and expenses ⬜
+
+- Budget categories and allocations.
+- Expense quick-add (optimized for phone), foreign currency support
+  (original amount/currency preserved separately from base-currency
+  amount, per spec section 7.11's currency rules).
+- Receipt upload via Supabase Storage.
+- Budget summaries and category breakdown charts (Recharts — first use).
+- CSV export of expenses.
+
+**Deliverable:** reliable financial tracking (spec section 7.11).
+
+## Milestone 5 — Bookings and documents ⬜
+
+- Booking CRUD across all categories (flight, train, hotel, etc.).
+- Attachment upload/preview via Supabase Storage, private buckets,
+  short-lived signed URLs only.
+- Chronological booking timeline.
+
+**Deliverable:** booking vault (spec section 7.10 / 7.15).
+
+## Milestone 6 — Checklist, bucket list and packing ⬜
+
+- Trip checklist and packing list CRUD.
+- Checklist templates (editable copies, never live-linked, per spec).
+- Global bucket list CRUD, filters, map view, trip linking.
+
+**Deliverable:** preparation and lifelong adventure tracking (spec
+section 7.9 / 7.12).
+
+## Milestone 7 — PWA and offline ⬜
+
+- Installable manifest (expand `public/manifest.webmanifest`) and
+  service worker.
+- IndexedDB caching for trip overview, itinerary, checklist, booking
+  essentials, saved places, selected emergency info, packing list.
+- Offline mutation queue with client-generated UUIDs, conflict handling,
+  pending-sync indicator (spec section 10).
+
+**Deliverable:** useful travel companion without connectivity.
+
+## Milestone 8 — Polish ⬜
+
+- Responsive refinement, accessibility pass (axe/manual), empty/error
+  states audit, performance pass, full E2E suite, export/backup
+  completion, deployment documentation.
+
+## Milestone 9 — AI assistant (after MVP) ⬜
+
+- Provider-neutral server-side interface (`app/lib/ai/`), read-only
+  tools first, draft-and-confirm writes, usage limits, prompt-injection
+  safeguards (spec section 11).
