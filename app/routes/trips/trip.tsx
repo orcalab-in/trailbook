@@ -1,0 +1,197 @@
+import {
+  Archive,
+  ArchiveRestore,
+  Backpack,
+  Calendar,
+  ClipboardList,
+  MapPin,
+  Pencil,
+  Ticket,
+} from "lucide-react";
+import { Form, Link, data } from "react-router";
+
+import { BackLink } from "~/components/layout/BackLink";
+import { Badge } from "~/components/ui/Badge";
+import { Button } from "~/components/ui/Button";
+import { buttonClasses } from "~/components/ui/button-classes";
+import { Card } from "~/components/ui/Card";
+import { EmptyState } from "~/components/ui/EmptyState";
+import { formatTripDateRange, TRIP_STATUS_LABELS } from "~/features/trips/trip-status";
+import { requireSession } from "~/lib/supabase/session";
+
+import type { Route } from "./+types/trip";
+
+export const meta: Route.MetaFunction = ({ data: loaderData }) => [
+  { title: loaderData ? `${loaderData.trip.name} — Trailbook` : "Trip — Trailbook" },
+];
+
+export async function loader({ request, params }: Route.LoaderArgs) {
+  const { supabase } = await requireSession(request);
+  const { data: trip, error } = await supabase
+    .from("trips")
+    .select("*, trip_destinations(id, name, city, country, sequence_order)")
+    .eq("id", params.tripId)
+    .single();
+
+  if (error || !trip) {
+    throw new Response("Trip not found.", { status: 404 });
+  }
+
+  return { trip };
+}
+
+export async function action({ request, params }: Route.ActionArgs) {
+  const { supabase, headers } = await requireSession(request);
+  const formData = await request.formData();
+  const intent = formData.get("intent");
+
+  const archivedAt = intent === "archive" ? new Date().toISOString() : null;
+  if (intent === "archive" || intent === "restore") {
+    const { error } = await supabase
+      .from("trips")
+      .update({ archived_at: archivedAt })
+      .eq("id", params.tripId);
+
+    if (error) {
+      return data({ error: error.message }, { headers, status: 400 });
+    }
+  }
+
+  return data(null, { headers });
+}
+
+export default function TripOverview({ loaderData, actionData }: Route.ComponentProps) {
+  const { trip } = loaderData;
+  const destinations = [...trip.trip_destinations].sort(
+    (a, b) => a.sequence_order - b.sequence_order,
+  );
+  const isArchived = trip.archived_at !== null;
+
+  return (
+    <div>
+      <BackLink to="/trips" label="Trips" />
+
+      <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="flex flex-wrap items-center gap-2">
+            <h1 className="text-foreground text-2xl font-semibold tracking-tight">
+              {trip.name}
+            </h1>
+            <Badge>
+              {TRIP_STATUS_LABELS[trip.status as keyof typeof TRIP_STATUS_LABELS]}
+            </Badge>
+            {isArchived && <Badge>Archived</Badge>}
+          </div>
+          {trip.description && (
+            <p className="text-muted-foreground mt-1 max-w-prose text-sm">
+              {trip.description}
+            </p>
+          )}
+        </div>
+        <div className="flex shrink-0 items-center gap-2">
+          <Link to={`/trips/${trip.id}/edit`} className={buttonClasses("secondary")}>
+            <Pencil aria-hidden="true" className="size-4" />
+            Edit
+          </Link>
+          <Form method="post">
+            <input
+              type="hidden"
+              name="intent"
+              value={isArchived ? "restore" : "archive"}
+            />
+            <Button type="submit" variant="secondary">
+              {isArchived ? (
+                <ArchiveRestore aria-hidden="true" className="size-4" />
+              ) : (
+                <Archive aria-hidden="true" className="size-4" />
+              )}
+              {isArchived ? "Restore" : "Archive"}
+            </Button>
+          </Form>
+        </div>
+      </div>
+
+      {actionData?.error && (
+        <p role="alert" className="text-danger mb-4 text-sm">
+          {actionData.error}
+        </p>
+      )}
+
+      <div className="grid grid-cols-1 gap-4 lg:grid-cols-3">
+        <div className="space-y-4 lg:col-span-2">
+          <Card>
+            <h2 className="text-foreground mb-2 font-medium">Dates</h2>
+            <p className="text-muted-foreground flex items-center gap-1.5 text-sm">
+              <Calendar aria-hidden="true" className="size-4" />
+              {formatTripDateRange(trip.start_date, trip.end_date, trip.dates_tentative)}
+            </p>
+          </Card>
+
+          <Card>
+            <h2 className="text-foreground mb-2 font-medium">Destinations</h2>
+            {destinations.length === 0 ? (
+              <p className="text-muted-foreground text-sm">No destinations added yet.</p>
+            ) : (
+              <ul className="space-y-1.5">
+                {destinations.map((d) => (
+                  <li
+                    key={d.id}
+                    className="text-foreground flex items-center gap-1.5 text-sm"
+                  >
+                    <MapPin aria-hidden="true" className="text-muted-foreground size-4" />
+                    {d.name}
+                    {[d.city, d.country].filter(Boolean).length > 0 &&
+                      ` — ${[d.city, d.country].filter(Boolean).join(", ")}`}
+                  </li>
+                ))}
+              </ul>
+            )}
+          </Card>
+
+          {trip.tags.length > 0 && (
+            <Card>
+              <h2 className="text-foreground mb-2 font-medium">Tags</h2>
+              <div className="flex flex-wrap gap-1.5">
+                {trip.tags.map((tag) => (
+                  <Badge key={tag}>{tag}</Badge>
+                ))}
+              </div>
+            </Card>
+          )}
+
+          <EmptyState
+            icon={ClipboardList}
+            title="Itinerary comes in Milestone 3"
+            description="Day-by-day planning, places and activities will show up here."
+          />
+          <EmptyState
+            icon={Ticket}
+            title="Bookings come in Milestone 5"
+            description="Flights, stays and tickets will show up here."
+          />
+          <EmptyState
+            icon={Backpack}
+            title="Checklist and packing come in Milestone 6"
+            description="Preparation progress will show up here, based on real checklist data."
+          />
+        </div>
+
+        <div className="space-y-4">
+          <Card>
+            <h2 className="text-foreground mb-2 font-medium">Budget</h2>
+            {trip.budget_amount != null ? (
+              <p className="text-foreground text-2xl font-semibold">
+                {trip.budget_currency} {Number(trip.budget_amount).toLocaleString()}
+              </p>
+            ) : (
+              <p className="text-muted-foreground text-sm">No budget set.</p>
+            )}
+            <p className="text-muted-foreground mt-1 text-xs">
+              Expense tracking arrives in Milestone 4.
+            </p>
+          </Card>
+        </div>
+      </div>
+    </div>
+  );
+}

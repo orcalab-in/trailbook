@@ -338,3 +338,114 @@ flag's documented no-op behavior covers the deployed case. Playwright's
 `test:e2e` needs the same treatment since its `webServer` spawns `npm run
 build && npm run start` as a child process, and its own global setup
 (`tests/e2e/global-setup.ts`) needs `SUPABASE_SECRET_KEY` directly too.
+
+## M2-01: `archived_at` is the one source of truth for "archived" — the `status` enum never includes it in the app
+
+**Decision:** The trip list's "Archived" filter and the overview page's
+archive/restore action key off `trips.archived_at` only. The app never
+writes `status = 'archived'`, even though the M1 check constraint still
+permits that string.
+
+**Why:** The schema (M1) has both a `status` text column and a separate
+nullable `archived_at` timestamp, which is redundant if both can mean
+"archived." Resolving the ambiguity now, before any UI reads `status`: a
+trip can be archived at any lifecycle stage (an abandoned `idea`, a
+finished `completed` trip) without losing that stage's meaning, so
+`archived_at` alone decides archived-ness and `status` always reflects
+genuine lifecycle progress. The check constraint keeps `'archived'` as a
+legal value for backward compatibility with the already-applied M1
+migration rather than altering it, but nothing in the app sets it.
+
+## M2-02: Editing a trip replaces all `trip_destinations` rather than diffing adds/removes/reorders
+
+**Decision:** `trips/:tripId/edit`'s action deletes every existing
+`trip_destinations` row for the trip and re-inserts the submitted list
+(with fresh `sequence_order`s), instead of computing which destinations
+were added, removed, or reordered.
+
+**Why:** Destination lists are small (the form caps at 20) and have no
+identity worth preserving across edits yet — nothing else references a
+`trip_destinations.id` (no itinerary entries link to one until Milestone
+3). A full diff would be meaningfully more code for no behavioral
+difference today. Revisit once itinerary entries or places can link to a
+specific destination row, where an edit silently swapping ids would
+matter.
+
+## M2-03: Trip create/edit form uses React Hook Form + Zod + JSON submission, not a plain `<Form>`
+
+**Decision:** `TripForm` is driven by `react-hook-form` +
+`@hookform/resolvers/zod`, and submits via `useSubmit(data, { encType:
+"application/json" })` rather than native `FormData`.
+
+**Why:** This is the form M1-08 already earmarked as RHF's first real
+use case — a dynamic destinations array (`useFieldArray`, add/remove/
+reorder), live per-field validation, and ~10 fields make the plain-HTML-
+form approach (fine for the 2-field auth forms) a worse fit here. JSON
+submission avoids hand-rolling bracket-notation `FormData` parsing for
+the nested destinations array. Trade-off: unlike the auth forms, this
+form has no no-JS fallback — accepted, since adding/removing destination
+rows has no meaningful way to work without JS anyway.
+
+**Pitfall hit and fixed:** the client submits `tripFormSchema`'s
+_output_ (post-transform: `""` → `null`, numeric strings → numbers), so
+the action must **not** re-run `tripFormSchema` itself — its fields
+expect the pre-transform raw strings, and feeding them `null` fails with
+"expected string, received null." A second schema, `tripPayloadSchema`,
+validates the already-transformed JSON body server-side. Caught by an
+e2e test, not by unit tests (the unit-level schema tests validated each
+schema in isolation and both passed — only exercising the two together,
+client output through server input, surfaced the mismatch).
+
+## M2-04: Cover image upload deferred — no Supabase Storage bucket yet
+
+**Decision:** The create/edit trip form has no cover image field, even
+though `trips.cover_image_path` exists (M1) and spec 7.4 lists "Cover
+image."
+
+**Why:** No Storage bucket, upload policy, or image-handling code exists
+yet, and building a fake "upload" control (or silently accepting a raw
+URL into a column named `_path`, implying a Storage object) would be
+exactly the "no fake functionality" violation the spec rules out. Trip
+cards and the overview page show a plain icon placeholder instead.
+Revisit once Storage is introduced (naturally pairs with Milestone 5's
+document uploads).
+
+## M2-05: Active/past trip bucketing is a heuristic, not derived from other milestones' data
+
+**Decision:** `isPastTrip()` (`app/features/trips/trip-status.ts`) calls
+a trip past once `status === "completed"`, or its last known date
+(`end_date`, falling back to `start_date`) is before today.
+
+**Why:** Spec 7.3 asks for "active/upcoming" vs. "past" filters now, but
+the richer signal spec 7.5 describes for readiness ("based on real
+checklist/booking/document completion") doesn't exist until Milestones
+5–6. This heuristic is honest about being date/status-only — it will
+likely need revisiting once real completion data exists, but doesn't
+block the filter spec explicitly asks for in this milestone.
+
+## M2-06: `service_role` also needs explicit table `GRANT`s — not just `authenticated`
+
+**Decision:** Added migration `grant_service_role_table_access`,
+granting `select, insert, update, delete` on `profiles`/`trips`/
+`trip_destinations` to `service_role`, mirroring M1-06's grant to
+`authenticated`.
+
+**Why:** Found the same way as M1-06: an e2e test cleanup script using
+the secret key (`service_role`) to delete a test trip failed with
+"permission denied for table trips," even though `service_role` has
+`bypassrls`. Bypassing RLS only matters once a role can reach the table
+at all — the table-level `GRANT` is a separate, still-required gate. Any
+future admin/service-role code (webhooks, cron jobs, scripts) would have
+hit this same wall.
+
+## M2-07: `tests/e2e/trips.spec.ts` deletes its own data via the admin client, no UI delete exists
+
+**Decision:** The trip e2e spec creates a real trip under the shared e2e
+test account and deletes it directly via a `service_role` Supabase client
+in a `finally` block, since the app itself has no permanent-delete
+feature (only archive/restore, per spec 7.3 — see M2-01).
+
+**Why:** Keeps repeated e2e runs from accumulating trips under the
+e2e test account indefinitely. Caught in the process: the first several
+runs' cleanup silently failed (permission denied, M2-06) and left four
+orphaned trips, which were removed by hand once the grant was fixed.

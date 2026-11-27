@@ -180,17 +180,99 @@ schema/security/tooling choice.
 
 ---
 
-## Milestone 2 — Trips ⬜
+## Milestone 2 — Trips ✅
 
-- Trip list with active/upcoming/past/archived filters, search, sort.
-- Create/edit trip form (React Hook Form + Zod) — name, destinations
-  (multiple), tentative dates, status, budget, currency, timezone, tags.
-- Trip overview page (budget summary, readiness indicators placeholder
-  until Milestones 4–6 feed it real data).
-- Destination management (add/remove/reorder `trip_destinations`).
-- Archive/restore.
+**Scope:** full trip lifecycle against the real schema — list, create,
+edit, overview, archive/restore. No itinerary/budget/booking data yet;
+the overview page says plainly which later milestone feeds each of
+those sections, rather than faking any of them.
 
-**Deliverable:** complete trip lifecycle (spec section 7.3–7.5).
+### Tasks
+
+- [x] Trip list (`/trips`) with active/upcoming, past and archived
+      filters, search (by name), sort (departure date or recently
+      edited) — all real queries against `trips`, no client-side mock
+      data.
+- [x] Create/edit trip form (`/trips/new`, `/trips/:tripId/edit`) —
+      React Hook Form + Zod, name, description, status, tentative
+      dates, budget + currency, home timezone, tags, and a dynamic
+      destinations list (add/remove/reorder via up/down controls).
+- [x] Trip overview page (`/trips/:tripId`) — cover summary, dates,
+      destinations, tags, budget (no actual-expenses yet — Milestone
+      4), and clearly-labeled placeholders for itinerary/bookings/
+      checklist.
+- [x] Archive/restore, keyed off `archived_at` (see `DECISIONS.md`
+      M2-01), with its own route action.
+- [x] Resolved a real correctness bug caught by e2e testing, not unit
+      tests: the client submits `tripFormSchema`'s _transformed_
+      output, so the server action needs a separate schema
+      (`tripPayloadSchema`) validating that output shape, not the raw
+      input shape (`DECISIONS.md` M2-03).
+- [x] Found and fixed a second missing-`GRANT` gap (after M1's
+      `authenticated` one): `service_role` also lacked table-level
+      grants, discovered via e2e cleanup failing with "permission
+      denied" (`DECISIONS.md` M2-06).
+- [x] Unit tests for the bucketing heuristic and both trip schemas; e2e
+      tests for the full create → edit → archive → restore flow and a
+      client-side date-validation rejection, against the live Supabase
+      project, with the e2e spec cleaning up its own data.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (31 unit tests).
+- [x] `npm run test:e2e` passes on Chromium and WebKit/mobile viewport
+      (16 tests), against the real Supabase project, leaving no
+      orphaned test data behind.
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` has no findings introduced by
+      this milestone (the two findings present are `rls_auto_enable()`,
+      pre-existing per M1-05, and "Leaked password protection
+      disabled," a project-level Auth setting unrelated to this
+      milestone's schema/code — flagged to the user, not toggled
+      unilaterally).
+- [x] No fake controls: cover image, "actual expenses," and readiness
+      indicators are all left out rather than faked, each labeled with
+      the milestone that will add it for real.
+- [x] A destination can't be forced before saving a trip (create works
+      with just a name); end date before start date is rejected both
+      client- and server-side.
+
+### What was built
+
+- **Feature code** (`app/features/trips/`): `schema.ts`
+  (`tripFormSchema` for the client, `tripPayloadSchema` for the
+  server — see M2-03), `trip-status.ts` (`isPastTrip`, `bucketTrips`,
+  `formatTripDateRange`), `TripForm.tsx`, `TripCard.tsx`.
+- **Routes** (`app/routes/trips/`): `index.tsx` (list), `new.tsx`,
+  `trip.tsx` (overview + archive/restore action), `edit.tsx`.
+- **New UI primitives** (`app/components/ui/`): `Select`, `Textarea`,
+  `Badge`, and `button-classes.ts` (shared `buttonClasses()` so a
+  `<Link>` styled as a button and the real `<Button>` can't drift).
+- **`PageHeader`** gained an optional `actions` slot (used for "New
+  trip").
+- **Dependencies added:** `react-hook-form`, `@hookform/resolvers`.
+- **Migrations:** `grant_service_role_table_access` (M2-06).
+- **Tests:** `tests/unit/trip-status.test.ts`,
+  `tests/unit/trip-schema.test.ts`, `tests/e2e/trips.spec.ts`.
+
+See `DECISIONS.md` M2-01 through M2-07 for the reasoning behind each
+schema/security/design choice.
+
+### Known follow-ups (not blockers)
+
+- No cover image upload (no Storage bucket yet — M2-04).
+- No "travel style" field or bucket-list linking on the trip form
+  (both spec 7.4 items that depend on data/features from later
+  milestones).
+- Trip readiness indicators and actual-expense figures don't exist yet
+  — the overview page says so rather than showing fake numbers.
+- Supabase's "leaked password protection" advisor finding is a
+  project-level Auth setting, unrelated to this milestone's schema —
+  worth the user's attention, not changed without asking.
+
+---
 
 ## Milestone 3 — Itinerary and places ⬜
 

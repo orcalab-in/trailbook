@@ -6,7 +6,10 @@ export default [
   route("auth/sign-out", "./routes/auth/sign-out.tsx"),
   layout("./routes/app-layout.tsx", [
     index("./routes/home.tsx"),
-    route("trips", "./routes/trips.tsx"),
+    route("trips", "./routes/trips/index.tsx"),
+    route("trips/new", "./routes/trips/new.tsx"),
+    route("trips/:tripId", "./routes/trips/trip.tsx"),
+    route("trips/:tripId/edit", "./routes/trips/edit.tsx"),
     route("explore", "./routes/explore.tsx"),
     route("bucket-list", "./routes/bucket-list.tsx"),
     route("more", "./routes/more/layout.tsx", [

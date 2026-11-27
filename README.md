@@ -5,15 +5,17 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 1 (auth and database) complete. Sign in/up, a
-real Postgres schema with RLS, and a profile settings page are live
-against a real Supabase project. No trips/itinerary/budget UI yet.
+**Status:** Milestone 2 (trips) complete. Sign in/up, a real Postgres
+schema with RLS, profile settings, and the full trip lifecycle (create,
+edit, archive/restore, filter/search/sort) are live against a real
+Supabase project. No itinerary/budget/booking UI yet.
 
 ## Stack
 
 React Router 7 (framework mode, SSR) · TypeScript · Tailwind CSS v4 ·
-Supabase (Postgres, Auth, `@supabase/ssr`) · Zod · Vite · Vitest +
-Testing Library · Playwright · ESLint + Prettier · lucide-react icons.
+Supabase (Postgres, Auth, `@supabase/ssr`) · Zod · React Hook Form ·
+Vite · Vitest + Testing Library · Playwright · ESLint + Prettier ·
+lucide-react icons.
 
 ## Requirements
 
