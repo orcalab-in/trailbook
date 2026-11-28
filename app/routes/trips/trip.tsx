@@ -4,6 +4,7 @@ import {
   Backpack,
   Calendar,
   Clock,
+  FileText,
   MapPin,
   Pencil,
   Ticket,
@@ -38,16 +39,21 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw new Response("Trip not found.", { status: 404 });
   }
 
-  const [{ count: itineraryCount }, { data: expenses }] = await Promise.all([
-    supabase
-      .from("itinerary_items")
-      .select("id", { count: "exact", head: true })
-      .eq("trip_id", params.tripId!),
-    supabase
-      .from("expenses")
-      .select("amount, currency, status")
-      .eq("trip_id", params.tripId!),
-  ]);
+  const [{ count: itineraryCount }, { data: expenses }, { count: bookingCount }] =
+    await Promise.all([
+      supabase
+        .from("itinerary_items")
+        .select("id", { count: "exact", head: true })
+        .eq("trip_id", params.tripId!),
+      supabase
+        .from("expenses")
+        .select("amount, currency, status")
+        .eq("trip_id", params.tripId!),
+      supabase
+        .from("bookings")
+        .select("id", { count: "exact", head: true })
+        .eq("trip_id", params.tripId!),
+    ]);
 
   const actualTotal = (expenses ?? [])
     .filter(
@@ -57,7 +63,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     )
     .reduce((sum, e) => sum + Number(e.amount), 0);
 
-  return { trip, itineraryCount: itineraryCount ?? 0, actualTotal };
+  return {
+    trip,
+    itineraryCount: itineraryCount ?? 0,
+    actualTotal,
+    bookingCount: bookingCount ?? 0,
+  };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -81,7 +92,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function TripOverview({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip, itineraryCount, actualTotal } = loaderData;
+  const { trip, itineraryCount, actualTotal, bookingCount } = loaderData;
   const destinations = [...trip.trip_destinations].sort(
     (a, b) => a.sequence_order - b.sequence_order,
   );
@@ -201,11 +212,48 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
             </div>
           </Card>
 
-          <EmptyState
-            icon={Ticket}
-            title="Bookings come in Milestone 5"
-            description="Flights, stays and tickets will show up here."
-          />
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-foreground mb-1 flex items-center gap-1.5 font-medium">
+                  <Ticket aria-hidden="true" className="size-4" />
+                  Bookings
+                </h2>
+                <p className="text-muted-foreground text-sm">
+                  {bookingCount === 0
+                    ? "No bookings yet."
+                    : `${bookingCount} booking${bookingCount === 1 ? "" : "s"} saved.`}
+                </p>
+              </div>
+              <Link
+                to={`/trips/${trip.id}/bookings`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                Open bookings
+              </Link>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-foreground mb-1 flex items-center gap-1.5 font-medium">
+                  <FileText aria-hidden="true" className="size-4" />
+                  Documents
+                </h2>
+                <p className="text-muted-foreground text-sm">
+                  Passports, insurance, tickets and other files.
+                </p>
+              </div>
+              <Link
+                to={`/trips/${trip.id}/documents`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                Open documents
+              </Link>
+            </div>
+          </Card>
+
           <EmptyState
             icon={Backpack}
             title="Checklist and packing come in Milestone 6"

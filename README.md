@@ -5,13 +5,15 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 4 (budget and expenses) complete. Sign in/up, a
+**Status:** Milestone 5 (bookings and documents) complete. Sign in/up, a
 real Postgres schema with RLS, profile settings, the full trip
 lifecycle, a day-based itinerary, a global/trip-scoped places library
-with a real Mapbox map, a must-try list, and budget tracking (per-trip
+with a real Mapbox map, a must-try list, budget tracking (per-trip
 allocations, multi-currency expenses, receipts via Supabase Storage,
-charts, CSV export) are all live against a real Supabase project. No
-booking/checklist UI yet.
+charts, CSV export), a booking vault (flights, stays, tickets — all
+with a chronological timeline) and a document vault (standalone,
+trip-scoped, or booking-scoped attachments) are all live against a
+real Supabase project. No checklist/packing UI yet.
 
 ## Stack
 
@@ -120,12 +122,12 @@ app/
   routes/
     auth/                      # sign-up, sign-in, sign-out — outside the app shell
     app-layout.tsx               # session gate + AppShell for everything else
-    trips/                         # list, new, overview, edit, itinerary, budget (M2–4)
+    trips/                         # list, new, overview, edit, itinerary, budget, bookings, documents (M2–5)
     explore/                         # places + must-try CRUD (Milestone 3)
     more/settings.tsx                 # profile settings (reads/writes `profiles`)
     ...                                  # one file per route; more/ is a nested layout
   features/
-    trips/, places/, itinerary/, must-try/, budget/   # Zod schemas, forms, helpers
+    trips/, places/, itinerary/, must-try/, budget/, bookings/, documents/   # Zod schemas, forms, helpers
     shared/location-category.ts                         # category domain shared by places/itinerary
   components/
     layout/                  # app shell, nav, header, theme toggle, AuthShell

@@ -683,3 +683,117 @@ of the skill's validated default 8-hue categorical palette — already
 proven as an adjacent pair (CVD ΔE 11.8 light / 10.1 dark, well above
 the ≥8 target) rather than picked by eye, and chosen as a placeholder
 since the app has no categorical palette of its own yet.
+
+## M5-01: `bookings` and `documents` match section 8's literal schema almost exactly
+
+**Decision:** Unlike `budget_allocations` (M4-01, a table the literal
+schema sketch doesn't have) or `expenses.booking_id` (deferred until
+now, see M5-02), `bookings` and `documents` are created with the exact
+column lists section 8 gives, including `documents` having no
+`updated_at` column.
+
+**Why:** Nothing about bookings or documents needed extending beyond
+what the spec already wrote out — `bookings` covers every field 7.10
+asks for (provider, reference number, cancellation deadline, payment
+status), and `documents`' lack of `updated_at` is deliberate: a
+document is immutable once uploaded (replacing one is delete +
+re-upload, not an edit), so there is no `documents_update_own` policy
+and no `set_updated_at` trigger on it — adding either would be fake
+functionality with nothing behind it.
+
+## M5-02: `itinerary_items.booking_id` and `expenses.booking_id` added now, via `ALTER TABLE`
+
+**Decision:** Both columns were left out of the Milestone 3/4
+migrations specifically so they could reference `bookings.id` once that
+table existed; they're added here as `uuid references public.bookings
+(id) on delete set null`, and the `itinerary_items`/`expenses` INSERT
+and UPDATE RLS policies are each dropped and recreated to also check
+booking ownership (`booking_id is null or exists (select 1 from
+public.bookings b where b.id = booking_id and b.user_id = (select
+auth.uid()))`) — the same pattern already used for `place_id`.
+
+**Why:** An itinerary item or expense that's part of a booking (the
+taxi to the airport, the hotel's deposit charge) should be able to say
+so. Leaving the columns unreferenced until `bookings` existed avoided a
+nullable FK to a table that didn't exist yet; adding them with no UI
+wiring would have been exactly the kind of inert, fake-looking column
+the project's own rules warn against, so `ItineraryItemForm` and
+`ExpenseForm` both gained a "Linked booking" select in the same
+migration/feature pass (see `app/features/itinerary/ItineraryItemForm.tsx`,
+`app/features/budget/ExpenseForm.tsx`).
+
+## M5-03: Documents live in their own Storage bucket, with bucket-level size/MIME limits
+
+**Decision:** A new private `documents` bucket (not reusing `receipts`),
+created with `file_size_limit = 20971520` (20 MB) and `allowed_mime_types`
+restricted to PDF and common image types, enforced by Postgres/Storage
+itself rather than only in client-side JavaScript. RLS on
+`storage.objects` mirrors the `receipts` bucket's `<uid>/...` path
+scoping exactly.
+
+**Why:** Section 7.15 explicitly asks for "file size limits and
+validation" — doing this only in the browser (checking `file.size`
+before upload, as `DocumentUpload` also does for a fast user-facing
+error) can be bypassed by anyone calling the Storage API directly, so
+the real enforcement has to live on the bucket. A separate bucket (not
+`receipts`) keeps the two kinds of attachment independently
+configurable — receipts have no size/MIME restriction today because
+7.11 doesn't ask for one — and keeps the "receipts are attached to one
+expense" and "documents can attach to a trip, a booking, or neither"
+object-path conventions from ever needing to share a prefix scheme.
+
+## M5-04: Documents can be standalone, trip-scoped, or booking-scoped — one upload component, three contexts
+
+**Decision:** `documents.trip_id` and `documents.booking_id` are both
+nullable, matching section 8 exactly. `DocumentUpload`
+(`app/features/documents/DocumentUpload.tsx`) is the single component
+used both on a booking's detail page (`fixedBookingId` set, no picker —
+the upload is already scoped) and the trip-level vault at
+`/trips/:tripId/documents` (`bookings` passed in as a list, so the
+upload can optionally link to one or stay standalone).
+
+**Why:** Passport scans, travel insurance, and emergency contact sheets
+(section 7.15's own examples) usually aren't tied to any one booking —
+forcing every document to reference a booking would misrepresent data
+that's genuinely trip-level or even account-level. A single component
+with two call sites was simpler than two near-duplicate upload widgets,
+and matches the "general-purpose vault that can optionally link to a
+booking" shape the spec describes rather than "every document belongs
+to a booking."
+
+## M5-05: Booking start/end use separate date fields, not one "day" like itinerary items
+
+**Decision:** `BookingForm` has independent `start_date`/`start_time`
+and `end_date`/`end_time` field pairs (combined into `start_at`/`end_at`
+via `zonedTimeToUtc` in the route action, same helper as itinerary
+items), instead of itinerary's single `day` field.
+
+**Why:** An itinerary item happens within one day; a hotel stay or a
+multi-leg flight spans several. Reusing itinerary's single-day model
+would make it impossible to record a checkout date different from the
+check-in date. Cross-field ordering (end not before start) isn't
+enforced the way itinerary's same-day `end_time >= start_time` refine
+is, since comparing across different calendar dates needs the same
+`zonedTimeToUtc` conversion the schema itself can't perform — doing
+that in the schema would require importing the zoned-time helper into
+Zod validation, so it's left as the route action's problem if ever
+tightened further.
+
+## M5-06: Booking `payment_status` domain is invented — section 7.10 doesn't enumerate one
+
+**Decision:** `unpaid` / `partially_paid` / `paid` / `refunded`
+(`app/features/bookings/booking-category.ts`), enforced by a check
+constraint same as every other enum-like column in this schema.
+
+**Why:** Unlike `status` (which 7.10 lists explicitly: researching,
+reserved, confirmed, cancelled, refunded), the spec never spells out a
+payment-status vocabulary even though it lists "Payment status" as a
+field. These four values are a reasonable minimum covering deposit-paid
+bookings (`partially_paid`) without inventing anything the spec would
+contradict later.
+
+## M5-07: Grants on `bookings`/`documents` written into the migration, not retrofitted
+
+Continues the pattern from M1-06/M2-06/M3-06/M4-05: both new tables
+grant `authenticated` and `service_role` in the same migration that
+creates them (`bookings_documents`).

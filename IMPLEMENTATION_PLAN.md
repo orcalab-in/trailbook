@@ -493,12 +493,99 @@ schema, currency-handling, Storage, and chart-color decision.
 
 ---
 
-## Milestone 5 — Bookings and documents ⬜
+## Milestone 5 — Bookings and documents ✅
 
-- Booking CRUD across all categories (flight, train, hotel, etc.).
-- Attachment upload/preview via Supabase Storage, private buckets,
-  short-lived signed URLs only.
-- Chronological booking timeline.
+**Scope:** booking CRUD across all categories, a chronological booking
+timeline, and a document vault (standalone, trip-scoped, or
+booking-scoped), both backed by Supabase Storage with short-lived
+signed URLs only.
+
+### Tasks
+
+- [x] `bookings` and `documents` tables, RLS, and indexes (migration
+      `bookings_documents`), with `authenticated` and `service_role`
+      granted up front (`DECISIONS.md` M5-07) — both match
+      `PROJECT_SPEC.md`'s section 8 schema almost exactly, including
+      `documents` having no `updated_at`/update policy since a document
+      is immutable once uploaded (`DECISIONS.md` M5-01). The same
+      migration adds the `booking_id` columns deferred from Milestones
+      3/4 to `itinerary_items` and `expenses`, with their INSERT/UPDATE
+      RLS policies updated to check booking ownership too
+      (`DECISIONS.md` M5-02) — plus a private `documents` Storage bucket
+      with a 20 MB size limit and a PDF/image MIME allowlist enforced at
+      the bucket level, and its own `storage.objects` RLS policies
+      (`DECISIONS.md` M5-03).
+- [x] Bookings list/timeline (`/trips/:tripId/bookings`) — dated
+      bookings sorted chronologically first, undated ("still
+      researching") ones last; add/edit/delete.
+- [x] Booking detail page (`/trips/:tripId/bookings/:bookingId`) —
+      full details, linked itinerary items, and attachment upload/
+      preview/delete straight against Supabase Storage from the
+      browser, with a signed URL for viewing.
+- [x] Trip-level documents vault (`/trips/:tripId/documents`) for
+      documents that aren't tied to one booking (passport, insurance,
+      emergency details) — same upload component as the booking page,
+      with an optional "linked booking" picker (`DECISIONS.md` M5-04).
+- [x] `ItineraryItemForm` and `ExpenseForm` both gained a "Linked
+      booking" select, so the new `booking_id` columns aren't inert
+      (`DECISIONS.md` M5-02).
+- [x] Trip overview's Bookings/Documents cards now show real counts and
+      link to the real pages (previously a "Milestone 5" placeholder
+      note).
+- [x] An e2e test covering booking add (dated + undated, verifying
+      chronological ordering), attachment upload → view → remove, and
+      booking delete.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (49 unit tests — no new pure helpers needed
+      this milestone beyond what Postgres/RLS already enforces).
+- [x] `npm run test:e2e` passes on Chromium (14 tests), against the
+      real Supabase project, leaving no orphaned test data or Storage
+      objects behind.
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` shows no findings introduced by
+      this milestone (same pre-existing findings as Milestones 3–4).
+- [x] No fake functionality: booking `payment_status` is a small,
+      documented, invented domain (spec doesn't enumerate one —
+      `DECISIONS.md` M5-06), not a guess rendered as fact; documents are
+      never reachable by a public URL.
+
+### What was built
+
+- **Schema**: `app/features/bookings/booking-category.ts` (categories,
+  statuses, payment statuses), `app/features/bookings/schema.ts`
+  (client/server schema pairs), `app/features/documents/
+document-category.ts` (categories, Storage accept/size constants).
+- **Feature code**: `app/features/bookings/BookingForm.tsx`,
+  `app/features/documents/DocumentUpload.tsx` (shared by the booking
+  detail page and the trip documents vault — `DECISIONS.md` M5-04).
+- **Routes**: `app/routes/trips/bookings.tsx`, `booking-new.tsx`,
+  `booking.tsx`, `booking-edit.tsx`, `documents.tsx`; `trips/trip.tsx`,
+  `itinerary-new.tsx`, `itinerary-edit.tsx`, `budget-expense-new.tsx`,
+  and `budget-expense-edit.tsx` updated for the `booking_id` link and
+  real Bookings/Documents cards.
+- **Migrations:** `bookings_documents`.
+- **Tests:** `tests/e2e/bookings.spec.ts`.
+
+See `DECISIONS.md` M5-01 through M5-07 for the reasoning behind each
+schema, Storage, and taxonomy decision.
+
+### Known follow-ups (not blockers)
+
+- Booking start/end ordering (end not before start) isn't enforced the
+  way itinerary's same-day check is — cross-date comparison needs the
+  same timezone conversion the route action does, not the Zod schema
+  (`DECISIONS.md` M5-05).
+- No global cross-trip documents or bookings hub (unlike `/more/
+expenses`) — not asked for by this milestone's scope or by the existing
+  "More" nav, and each trip's bookings/documents are already one click
+  from its overview page.
+- Supabase's "leaked password protection" advisor finding (carried
+  over from Milestones 2–4) is still unaddressed — a project-level Auth
+  setting, not something this milestone's code touches.
 
 **Deliverable:** booking vault (spec section 7.10 / 7.15).
 

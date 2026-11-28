@@ -19,18 +19,25 @@ export const meta: Route.MetaFunction = () => [
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const { supabase } = await requireSession(request);
-  const [{ data: item, error }, { data: places }] = await Promise.all([
-    supabase.from("itinerary_items").select("*").eq("id", params.itemId).single(),
-    supabase
-      .from("places")
-      .select("id, name")
-      .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
-      .order("name"),
-  ]);
+  const [{ data: item, error }, { data: places }, { data: bookings }] = await Promise.all(
+    [
+      supabase.from("itinerary_items").select("*").eq("id", params.itemId).single(),
+      supabase
+        .from("places")
+        .select("id, name")
+        .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
+        .order("name"),
+      supabase
+        .from("bookings")
+        .select("id, title")
+        .eq("trip_id", params.tripId!)
+        .order("title"),
+    ],
+  );
 
   if (error || !item) throw new Response("Itinerary item not found.", { status: 404 });
 
-  return { item, places: places ?? [] };
+  return { item, places: places ?? [], bookings: bookings ?? [] };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -69,7 +76,7 @@ export default function EditItineraryItem({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { item, places } = loaderData;
+  const { item, places, bookings } = loaderData;
 
   const zonedStart =
     item.start_at && item.timezone
@@ -90,6 +97,7 @@ export default function EditItineraryItem({
     end_time: zonedEnd?.time ?? "",
     timezone: item.timezone ?? "",
     place_id: item.place_id ?? "",
+    booking_id: item.booking_id ?? "",
     location_text: item.location_text ?? "",
     cost_estimate: item.cost_estimate != null ? String(item.cost_estimate) : "",
     cost_currency: item.cost_currency ?? "",
@@ -104,6 +112,7 @@ export default function EditItineraryItem({
         submitLabel="Save changes"
         serverError={actionData?.error}
         places={places}
+        bookings={bookings}
         cancelTo={`/trips/${item.trip_id}/itinerary`}
         defaultValues={defaultValues}
       />

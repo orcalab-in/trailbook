@@ -13,22 +13,29 @@ export const meta: Route.MetaFunction = () => [{ title: "Add expense — Trailbo
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const { supabase } = await requireSession(request);
-  const [{ data: trip, error }, { data: places }] = await Promise.all([
-    supabase
-      .from("trips")
-      .select("id, name, budget_currency")
-      .eq("id", params.tripId)
-      .single(),
-    supabase
-      .from("places")
-      .select("id, name")
-      .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
-      .order("name"),
-  ]);
+  const [{ data: trip, error }, { data: places }, { data: bookings }] = await Promise.all(
+    [
+      supabase
+        .from("trips")
+        .select("id, name, budget_currency")
+        .eq("id", params.tripId)
+        .single(),
+      supabase
+        .from("places")
+        .select("id, name")
+        .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
+        .order("name"),
+      supabase
+        .from("bookings")
+        .select("id, title")
+        .eq("trip_id", params.tripId!)
+        .order("title"),
+    ],
+  );
 
   if (error || !trip) throw new Response("Trip not found.", { status: 404 });
 
-  return { trip, places: places ?? [] };
+  return { trip, places: places ?? [], bookings: bookings ?? [] };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -58,7 +65,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function NewExpense({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip, places } = loaderData;
+  const { trip, places, bookings } = loaderData;
 
   return (
     <div>
@@ -69,6 +76,7 @@ export default function NewExpense({ loaderData, actionData }: Route.ComponentPr
         serverError={actionData?.error}
         tripCurrency={trip.budget_currency}
         places={places}
+        bookings={bookings}
         cancelTo={`/trips/${trip.id}/budget`}
       />
     </div>

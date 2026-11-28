@@ -40,6 +40,7 @@ function emptyDefaults(tripCurrency: string | null): ExpenseFormValues {
     status: "actual",
     notes: "",
     place_id: "",
+    booking_id: "",
     base_amount: "",
     base_currency: "",
     exchange_rate: "",
@@ -54,6 +55,7 @@ export function ExpenseForm({
   serverError,
   tripCurrency,
   places,
+  bookings,
   cancelTo,
 }: {
   defaultValues?: Partial<ExpenseFormValues>;
@@ -61,6 +63,7 @@ export function ExpenseForm({
   serverError?: string;
   tripCurrency: string | null;
   places: { id: string; name: string }[];
+  bookings: { id: string; title: string }[];
   cancelTo: string;
 }) {
   const submit = useSubmit();
@@ -194,6 +197,18 @@ export function ExpenseForm({
             ))}
           </Select>
         </div>
+      </div>
+
+      <div>
+        <Label htmlFor="booking_id">Linked booking</Label>
+        <Select id="booking_id" {...form.register("booking_id")}>
+          <option value="">Not linked to a booking</option>
+          {bookings.map((booking) => (
+            <option key={booking.id} value={booking.id}>
+              {booking.title}
+            </option>
+          ))}
+        </Select>
       </div>
 
       <div>

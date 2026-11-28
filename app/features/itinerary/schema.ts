@@ -64,6 +64,10 @@ export const itineraryItemFormSchema = withScheduleRules(
       .string()
       .trim()
       .transform((v) => (v === "" ? null : v)),
+    booking_id: z
+      .string()
+      .trim()
+      .transform((v) => (v === "" ? null : v)),
     location_text: optionalText(200),
     cost_estimate: z
       .string()
@@ -109,6 +113,7 @@ export const itineraryItemPayloadSchema = withScheduleRules(
     end_time: z.string().nullable(),
     timezone: z.string().trim().max(64).nullable(),
     place_id: z.string().nullable(),
+    booking_id: z.string().nullable(),
     location_text: z.string().trim().max(200).nullable(),
     cost_estimate: z.number().nonnegative().nullable(),
     cost_currency: z

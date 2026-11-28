@@ -85,6 +85,10 @@ export const expenseFormSchema = z.object({
     .string()
     .trim()
     .transform((v) => (v === "" ? null : v)),
+  booking_id: z
+    .string()
+    .trim()
+    .transform((v) => (v === "" ? null : v)),
   base_amount: optionalPositiveNumber("Base amount must be greater than zero."),
   base_currency: optionalCurrency,
   exchange_rate: optionalPositiveNumber("Exchange rate must be greater than zero."),
@@ -111,6 +115,7 @@ export const expensePayloadSchema = z.object({
   status: z.enum(EXPENSE_STATUSES),
   notes: z.string().trim().max(2000).nullable(),
   place_id: z.string().nullable(),
+  booking_id: z.string().nullable(),
   base_amount: z.number().positive().nullable(),
   base_currency: z
     .string()

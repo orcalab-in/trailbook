@@ -32,6 +32,7 @@ const emptyDefaults: ItineraryItemFormValues = {
   end_time: "",
   timezone: "",
   place_id: "",
+  booking_id: "",
   location_text: "",
   cost_estimate: "",
   cost_currency: "",
@@ -43,12 +44,14 @@ export function ItineraryItemForm({
   submitLabel,
   serverError,
   places,
+  bookings,
   cancelTo,
 }: {
   defaultValues?: Partial<ItineraryItemFormValues>;
   submitLabel: string;
   serverError?: string;
   places: { id: string; name: string }[];
+  bookings: { id: string; title: string }[];
   cancelTo: string;
 }) {
   const submit = useSubmit();
@@ -152,6 +155,18 @@ export function ItineraryItemForm({
           {places.map((place) => (
             <option key={place.id} value={place.id}>
               {place.name}
+            </option>
+          ))}
+        </Select>
+      </div>
+
+      <div>
+        <Label htmlFor="booking_id">Linked booking</Label>
+        <Select id="booking_id" {...form.register("booking_id")}>
+          <option value="">Not linked to a booking</option>
+          {bookings.map((booking) => (
+            <option key={booking.id} value={booking.id}>
+              {booking.title}
             </option>
           ))}
         </Select>

@@ -13,6 +13,83 @@ export type Database = {
   };
   public: {
     Tables: {
+      bookings: {
+        Row: {
+          cancellation_deadline: string | null;
+          category: string;
+          cost: number | null;
+          created_at: string;
+          currency: string | null;
+          end_at: string | null;
+          id: string;
+          location_text: string | null;
+          notes: string | null;
+          payment_status: string | null;
+          provider: string | null;
+          reference_number: string | null;
+          start_at: string | null;
+          status: string;
+          timezone: string | null;
+          title: string;
+          trip_id: string;
+          updated_at: string;
+          url: string | null;
+          user_id: string;
+        };
+        Insert: {
+          cancellation_deadline?: string | null;
+          category: string;
+          cost?: number | null;
+          created_at?: string;
+          currency?: string | null;
+          end_at?: string | null;
+          id?: string;
+          location_text?: string | null;
+          notes?: string | null;
+          payment_status?: string | null;
+          provider?: string | null;
+          reference_number?: string | null;
+          start_at?: string | null;
+          status?: string;
+          timezone?: string | null;
+          title: string;
+          trip_id: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id: string;
+        };
+        Update: {
+          cancellation_deadline?: string | null;
+          category?: string;
+          cost?: number | null;
+          created_at?: string;
+          currency?: string | null;
+          end_at?: string | null;
+          id?: string;
+          location_text?: string | null;
+          notes?: string | null;
+          payment_status?: string | null;
+          provider?: string | null;
+          reference_number?: string | null;
+          start_at?: string | null;
+          status?: string;
+          timezone?: string | null;
+          title?: string;
+          trip_id?: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bookings_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       budget_allocations: {
         Row: {
           amount: number;
@@ -51,11 +128,69 @@ export type Database = {
           },
         ];
       };
+      documents: {
+        Row: {
+          booking_id: string | null;
+          category: string;
+          created_at: string;
+          file_name: string;
+          file_size: number;
+          id: string;
+          mime_type: string;
+          storage_path: string;
+          title: string;
+          trip_id: string | null;
+          user_id: string;
+        };
+        Insert: {
+          booking_id?: string | null;
+          category: string;
+          created_at?: string;
+          file_name: string;
+          file_size: number;
+          id?: string;
+          mime_type: string;
+          storage_path: string;
+          title: string;
+          trip_id?: string | null;
+          user_id: string;
+        };
+        Update: {
+          booking_id?: string | null;
+          category?: string;
+          created_at?: string;
+          file_name?: string;
+          file_size?: number;
+          id?: string;
+          mime_type?: string;
+          storage_path?: string;
+          title?: string;
+          trip_id?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "documents_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "documents_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       expenses: {
         Row: {
           amount: number;
           base_amount: number | null;
           base_currency: string | null;
+          booking_id: string | null;
           category: string;
           created_at: string;
           currency: string;
@@ -79,6 +214,7 @@ export type Database = {
           amount: number;
           base_amount?: number | null;
           base_currency?: string | null;
+          booking_id?: string | null;
           category?: string;
           created_at?: string;
           currency: string;
@@ -102,6 +238,7 @@ export type Database = {
           amount?: number;
           base_amount?: number | null;
           base_currency?: string | null;
+          booking_id?: string | null;
           category?: string;
           created_at?: string;
           currency?: string;
@@ -123,6 +260,13 @@ export type Database = {
         };
         Relationships: [
           {
+            foreignKeyName: "expenses_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
             foreignKeyName: "expenses_place_id_fkey";
             columns: ["place_id"];
             isOneToOne: false;
@@ -140,6 +284,7 @@ export type Database = {
       };
       itinerary_items: {
         Row: {
+          booking_id: string | null;
           category: string;
           cost_currency: string | null;
           cost_estimate: number | null;
@@ -163,6 +308,7 @@ export type Database = {
           user_id: string;
         };
         Insert: {
+          booking_id?: string | null;
           category?: string;
           cost_currency?: string | null;
           cost_estimate?: number | null;
@@ -186,6 +332,7 @@ export type Database = {
           user_id: string;
         };
         Update: {
+          booking_id?: string | null;
           category?: string;
           cost_currency?: string | null;
           cost_estimate?: number | null;
@@ -209,6 +356,13 @@ export type Database = {
           user_id?: string;
         };
         Relationships: [
+          {
+            foreignKeyName: "itinerary_items_booking_id_fkey";
+            columns: ["booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
           {
             foreignKeyName: "itinerary_items_place_id_fkey";
             columns: ["place_id"];

@@ -13,18 +13,24 @@ export const meta: Route.MetaFunction = () => [{ title: "Edit expense — Trailb
 
 export async function loader({ request, params }: Route.LoaderArgs) {
   const { supabase } = await requireSession(request);
-  const [{ data: expense, error }, { data: places }] = await Promise.all([
-    supabase.from("expenses").select("*").eq("id", params.expenseId).single(),
-    supabase
-      .from("places")
-      .select("id, name")
-      .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
-      .order("name"),
-  ]);
+  const [{ data: expense, error }, { data: places }, { data: bookings }] =
+    await Promise.all([
+      supabase.from("expenses").select("*").eq("id", params.expenseId).single(),
+      supabase
+        .from("places")
+        .select("id, name")
+        .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
+        .order("name"),
+      supabase
+        .from("bookings")
+        .select("id, title")
+        .eq("trip_id", params.tripId!)
+        .order("title"),
+    ]);
 
   if (error || !expense) throw new Response("Expense not found.", { status: 404 });
 
-  return { expense, places: places ?? [] };
+  return { expense, places: places ?? [], bookings: bookings ?? [] };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -54,7 +60,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function EditExpense({ loaderData, actionData }: Route.ComponentProps) {
-  const { expense, places } = loaderData;
+  const { expense, places, bookings } = loaderData;
 
   const expenseAt = new Date(expense.expense_at);
   const date = expenseAt.toISOString().slice(0, 10);
@@ -72,6 +78,7 @@ export default function EditExpense({ loaderData, actionData }: Route.ComponentP
     status: expense.status as ExpenseFormValues["status"],
     notes: expense.notes ?? "",
     place_id: expense.place_id ?? "",
+    booking_id: expense.booking_id ?? "",
     base_amount: expense.base_amount != null ? String(expense.base_amount) : "",
     base_currency: expense.base_currency ?? "",
     exchange_rate: expense.exchange_rate != null ? String(expense.exchange_rate) : "",
@@ -91,6 +98,7 @@ export default function EditExpense({ loaderData, actionData }: Route.ComponentP
         serverError={actionData?.error}
         tripCurrency={expense.currency}
         places={places}
+        bookings={bookings}
         cancelTo={`/trips/${expense.trip_id}/budget/expenses/${expense.id}`}
         defaultValues={defaultValues}
       />

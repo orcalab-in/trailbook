@@ -23,18 +23,25 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const day = url.searchParams.get("day") ?? "";
   const fromMustTryId = url.searchParams.get("from_must_try");
 
-  const [{ data: trip, error }, { data: places }] = await Promise.all([
-    supabase
-      .from("trips")
-      .select("id, name, home_timezone")
-      .eq("id", params.tripId)
-      .single(),
-    supabase
-      .from("places")
-      .select("id, name")
-      .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
-      .order("name"),
-  ]);
+  const [{ data: trip, error }, { data: places }, { data: bookings }] = await Promise.all(
+    [
+      supabase
+        .from("trips")
+        .select("id, name, home_timezone")
+        .eq("id", params.tripId)
+        .single(),
+      supabase
+        .from("places")
+        .select("id, name")
+        .or(`trip_id.eq.${params.tripId},trip_id.is.null`)
+        .order("name"),
+      supabase
+        .from("bookings")
+        .select("id, title")
+        .eq("trip_id", params.tripId!)
+        .order("title"),
+    ],
+  );
 
   if (error || !trip) throw new Response("Trip not found.", { status: 404 });
 
@@ -52,7 +59,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     fromMustTry = mustTry ?? null;
   }
 
-  return { trip, places: places ?? [], day, fromMustTryId, fromMustTry };
+  return {
+    trip,
+    places: places ?? [],
+    bookings: bookings ?? [],
+    day,
+    fromMustTryId,
+    fromMustTry,
+  };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -119,7 +133,7 @@ export default function NewItineraryItem({
   loaderData,
   actionData,
 }: Route.ComponentProps) {
-  const { trip, places, day, fromMustTryId, fromMustTry } = loaderData;
+  const { trip, places, bookings, day, fromMustTryId, fromMustTry } = loaderData;
 
   const defaultValues: Partial<ItineraryItemFormValues> = {
     day,
@@ -141,6 +155,7 @@ export default function NewItineraryItem({
         submitLabel="Add item"
         serverError={actionData?.error}
         places={places}
+        bookings={bookings}
         cancelTo={`/trips/${trip.id}/itinerary`}
         defaultValues={defaultValues}
       />
