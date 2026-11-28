@@ -7,12 +7,16 @@ import {
   ScrollRestoration,
 } from "react-router";
 
+import { useEffect } from "react";
+
 import type { Route } from "./+types/root";
 import "./app.css";
+import { registerServiceWorker } from "~/lib/offline/register-sw";
 import { themeInitScript } from "~/lib/theme";
 
 export const links: Route.LinksFunction = () => [
   { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
+  { rel: "apple-touch-icon", href: "/icons/apple-touch-icon.png" },
   { rel: "manifest", href: "/manifest.webmanifest" },
   { rel: "preconnect", href: "https://fonts.googleapis.com" },
   {
@@ -51,6 +55,17 @@ export async function loader() {
   };
 }
 
+// These env values are fixed for the life of the deployment, so there's
+// nothing to gain by re-fetching them on every client-side navigation —
+// and, with no clientLoader of its own, a route with no reason to
+// revalidate is still the one loader every navigation in the app shares,
+// so its default revalidation would otherwise fail every one of them
+// while offline (see DECISIONS.md M7-04 and app-layout.tsx's own
+// clientLoader, which only needed to exist for the same reason).
+export function shouldRevalidate() {
+  return false;
+}
+
 export function Layout({ children }: { children: React.ReactNode }) {
   return (
     <html lang="en">
@@ -75,6 +90,10 @@ export function Layout({ children }: { children: React.ReactNode }) {
 }
 
 export default function App() {
+  useEffect(() => {
+    registerServiceWorker();
+  }, []);
+
   return <Outlet />;
 }
 

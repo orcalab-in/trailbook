@@ -13,6 +13,7 @@ import {
 import { Form, Link, data } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
+import { OfflineBanner } from "~/components/layout/OfflineBanner";
 import { Badge } from "~/components/ui/Badge";
 import { Button } from "~/components/ui/Button";
 import { buttonClasses } from "~/components/ui/button-classes";
@@ -20,6 +21,11 @@ import { Card } from "~/components/ui/Card";
 import { summarizeChecklist } from "~/features/checklist/checklist-helpers";
 import { summarizePacking } from "~/features/packing/packing-helpers";
 import { formatTripDateRange, TRIP_STATUS_LABELS } from "~/features/trips/trip-status";
+import {
+  loadWithOfflineFallback,
+  offlineInfo,
+  viewCacheKeys,
+} from "~/lib/offline/view-cache";
 import { requireSession } from "~/lib/supabase/session";
 import { cn } from "~/lib/utils/cn";
 
@@ -82,6 +88,18 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
+/** Offline access to the trip overview (spec section 10) — only runs on
+ * client-side navigations (no `clientLoader.hydrate`), so an offline
+ * hard refresh still falls to the service worker's generic offline
+ * page rather than double-fetching on every normal load. See
+ * DECISIONS.md M7-04. */
+export async function clientLoader({ params, serverLoader }: Route.ClientLoaderArgs) {
+  return loadWithOfflineFallback(
+    viewCacheKeys.tripOverview(params.tripId!),
+    serverLoader,
+  );
+}
+
 export async function action({ request, params }: Route.ActionArgs) {
   const { supabase, headers } = await requireSession(request);
   const formData = await request.formData();
@@ -111,6 +129,7 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
     checklistSummary,
     packingSummary,
   } = loaderData;
+  const { offline, cachedAt } = offlineInfo(loaderData);
   const destinations = [...trip.trip_destinations].sort(
     (a, b) => a.sequence_order - b.sequence_order,
   );
@@ -119,6 +138,7 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
   return (
     <div>
       <BackLink to="/trips" label="Trips" />
+      {offline && cachedAt && <OfflineBanner cachedAt={cachedAt} />}
 
       <div className="mb-6 flex flex-wrap items-start justify-between gap-3">
         <div>

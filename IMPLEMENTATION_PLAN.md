@@ -709,14 +709,123 @@ image_path` and `must_try_items.image_path`, deferred since Milestone
 **Deliverable:** preparation and lifelong adventure tracking (spec
 section 7.9 / 7.12).
 
-## Milestone 7 — PWA and offline ⬜
+## Milestone 7 — PWA and offline ✅
 
-- Installable manifest (expand `public/manifest.webmanifest`) and
-  service worker.
-- IndexedDB caching for trip overview, itinerary, checklist, booking
-  essentials, saved places, selected emergency info, packing list.
-- Offline mutation queue with client-generated UUIDs, conflict handling,
-  pending-sync indicator (spec section 10).
+**Scope:** installable manifest, a hand-written service worker, an
+explicit per-route offline view cache for the highest-value pages, and
+an offline mutation queue for checklist toggles and expense creation —
+all without adding any new npm dependency (`DECISIONS.md` M7-01).
+
+### Tasks
+
+- [x] Manifest (`public/manifest.webmanifest`) gained 192×192 and
+      512×512 PNG icons alongside the existing SVG; `root.tsx` gained
+      an `apple-touch-icon` link. No icon is marked `"maskable"` — the
+      source artwork has no safe-zone padding (`DECISIONS.md` M7-08).
+- [x] `public/sw.js` — a ~90-line hand-written service worker:
+      cache-first for content-hashed `/assets/*`, a generic
+      `/offline.html` fallback for a failed navigation, and an explicit
+      rule to never cache or serve from cache anything matching
+      `*.data` or a full-page navigation (`DECISIONS.md` M7-04).
+      Registered from a client-only effect in `root.tsx`.
+- [x] Offline view cache (`app/lib/offline/db.ts`, `view-cache.ts`) — a
+      `clientLoader` on 4 routes (trip overview, itinerary, checklist,
+      packing list) that calls `serverLoader()` and, on failure, falls
+      back to the last snapshot saved in IndexedDB, labeled "showing
+      data saved at &lt;time&gt;" (`OfflineBanner.tsx`) rather than
+      silently replayed as live (`DECISIONS.md` M7-04).
+- [x] Offline mutation queue (`app/lib/offline/mutation-queue.ts`,
+      `mutation-types.ts`) for exactly two mutation types —
+      `checklist_toggle` (optimistic-concurrency conflict detection)
+      and `expense_create` (idempotent upsert on a client-generated
+      UUID) — with client-generated ids, a pending-sync panel
+      (`SyncStatus.tsx`, in the header) showing each queued mutation
+      via `describeMutation`, conflict resolution ("apply anyway" /
+      "discard"), and automatic sync on reconnect plus a manual retry
+      button (`DECISIONS.md` M7-02, M7-05, M7-06, M7-07).
+- [x] `app-layout.tsx`'s loader exposes `userId` so the queue can sync
+      directly from the browser (`DECISIONS.md` M7-03).
+- [x] `root.tsx` (`shouldRevalidate: false`) and `app-layout.tsx` (its
+      own `clientLoader`) each needed offline handling too, separate
+      from the four view-cached routes — every route sits under both,
+      and an uncaught failure in either crashed offline navigation
+      anywhere in the app (`DECISIONS.md` M7-09).
+- [x] Unit tests for the new pure functions (`describeMutation`,
+      `resolveSyncOutcome`, `offlineInfo`), and e2e tests driving real
+      offline/online transitions via `page.context().setOffline()`:
+      checklist toggle queued-then-synced, expense creation
+      queued-then-synced, and the itinerary staying readable (labeled
+      as cached) after being opened once while online.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (65 unit tests — 2 new files for the
+      offline pure functions).
+- [x] `npm run test:e2e` passes on Chromium and mobile Safari (webkit
+      has limited service-worker support, but the offline tests
+      exercise `clientLoader`/IndexedDB and `setOffline()`, not the
+      service worker directly, so they run on both).
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` shows no findings introduced by
+      this milestone.
+- [x] No fake functionality: the service worker's scope is narrow by
+      design rather than claiming to cache everything; cached data is
+      always labeled with when it was cached, never presented as
+      live; mutation types and routes not covered are listed below,
+      not silently missing.
+
+### What was built
+
+- **Offline infrastructure**: `app/lib/offline/db.ts` (IndexedDB:
+  `mutation_queue` + `view_cache` stores), `view-cache.ts`
+  (`loadWithOfflineFallback`, `offlineInfo`, cache keys),
+  `mutation-types.ts` (payload types, `describeMutation`,
+  `resolveSyncOutcome` — unit tested), `mutation-queue.ts` (enqueue/
+  list/discard/retry/`processQueue`), `online-status.ts`
+  (`useOnlineStatus`), `register-sw.ts`.
+- **UI**: `app/components/layout/SyncStatus.tsx` (header pending-sync
+  indicator and panel), `OfflineBanner.tsx` (cached-data banner),
+  `app/features/checklist/ChecklistToggle.tsx` (offline-aware toggle
+  with optimistic "Pending sync" state).
+- **Routes touched**: `root.tsx` (`shouldRevalidate: false`);
+  `app-layout.tsx` (exposes `userId`, own `clientLoader`); `trip.tsx`,
+  `itinerary.tsx`, `checklist.tsx`, `packing.tsx` (each gained a
+  `clientLoader` and an `OfflineBanner`); `budget-expense-new.tsx` /
+  `ExpenseForm.tsx` (offline-aware submit with an inline "saved on this
+  device" confirmation, `DECISIONS.md` M7-06); `AppShell.tsx` /
+  `Header.tsx` (thread `userId` to `SyncStatus`).
+- **Static files**: `public/sw.js`, `public/offline.html`,
+  `public/icons/icon-192.png`, `icon-512.png`, `apple-touch-icon.png`.
+- **Tests:** `tests/unit/mutation-types.test.ts`,
+  `tests/unit/view-cache.test.ts`, `tests/e2e/offline.spec.ts`.
+
+See `DECISIONS.md` M7-01 through M7-09 for the reasoning behind each
+scoping and architecture decision — M7-04 in particular explains why
+the service worker's caching scope is much narrower than a typical PWA
+tutorial's, and why that's a correctness fix rather than a limitation.
+
+### Known follow-ups (not blockers)
+
+- Only 4 of spec section 10's 7 named cacheable pages have an offline
+  view cache (trip overview, itinerary, checklist, packing list).
+  Booking essentials, saved places, and selected emergency info would
+  need the same `clientLoader` + `view-cache` treatment, deferred to
+  keep this milestone's four fully correct rather than seven done
+  thinly (`DECISIONS.md` M7-04).
+- The mutation queue covers checklist toggles and expense creation
+  only. Itinerary edits and journal-note creation (also named "where
+  practical" in spec section 10) are deferred — journal notes because
+  the journal feature doesn't exist yet, itinerary edits because safe
+  per-field conflict handling for an edit (vs. a toggle or a new row)
+  is a meaningfully bigger lift (`DECISIONS.md` M7-02).
+- No icon is marked `"maskable"` in the manifest — the source artwork
+  needs safe-zone padding first (`DECISIONS.md` M7-08).
+- Packing-item toggling isn't queued offline (only checklist
+  completion is, per spec) — toggling a packed item while offline will
+  fail like any other unhandled mutation did before this milestone
+  (`DECISIONS.md` M7-05).
 
 **Deliverable:** useful travel companion without connectivity.
 

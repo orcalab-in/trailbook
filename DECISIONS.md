@@ -920,3 +920,209 @@ submit form on its detail page, without going through trip creation.
 rather than inventing a second mechanism (e.g. a modal or a
 session-stored draft) for essentially the same "start B from A, carrying
 A's data forward" action.
+
+## M7-01: Hand-written service worker and a hand-rolled IndexedDB wrapper — no new dependencies
+
+**Decision:** Offline support (spec section 10) is built with zero new
+npm packages: a hand-written `public/sw.js` instead of
+`vite-plugin-pwa`/Workbox, and a ~40-line promise wrapper around the
+native IndexedDB API (`app/lib/offline/db.ts`) instead of the `idb`
+library.
+
+**Why:** Asked the user directly (both are non-trivial, ongoing
+dependencies per the project's "ask before adding" rule) and they chose
+the dependency-free option for both. The app's actual offline surface
+is small enough — one fetch handler, two IndexedDB object stores — that
+neither library earns its weight, and hand-writing both keeps the
+caching behavior fully auditable against [[M7-04]] below rather than
+trusting a library's defaults not to violate it.
+
+## M7-02: Offline mutation queue covers exactly two mutation types
+
+**Decision:** Only `checklist_toggle` and `expense_create` are queued
+for offline sync (`app/lib/offline/mutation-queue.ts`). Itinerary edits
+and journal-note creation — both named in spec section 10's "where
+practical" list — are not. Journal entries are deferred because the
+journal feature itself doesn't exist yet (same precedent as M6's
+`gear_item_id` deferral); itinerary edits are deferred because queueing
+a partial edit safely (vs. a single boolean toggle or a brand-new row)
+needs real per-field merge/conflict handling that's a meaningfully
+bigger lift than this milestone's budget.
+
+**Why:** Spec's own wording ("where practical") invites exactly this
+kind of scoping. Two fully-correct, fully-tested mutation types beat
+four half-implemented ones — consistent with the project's standing
+rule against building fake or partial functionality.
+
+**Conflict handling:** `checklist_toggle` captures the item's
+`updated_at` at enqueue time and syncs via a conditional
+`.update(...).eq("id", id).eq("updated_at", captured)`; zero rows
+affected means the server's copy moved on since the toggle was queued,
+surfaced in the sync panel for the user to explicitly discard or apply
+anyway — never auto-overwritten, per spec's "do not silently overwrite
+newer server data." `expense_create` instead `upsert`s on a
+client-generated UUID primary key, which is inherently idempotent — the
+simpler, sufficient answer to spec's "avoid duplicate expense
+creation," since a new row has nothing to conflict with.
+
+**Rejected: Background Sync API.** Would hand sync-on-reconnect to the
+browser instead of a manual retry/`online`-event listener, but has poor
+Safari/iOS support — a real problem for a travel app used heavily on
+phones. `window.addEventListener("online", ...)` plus a manual "Retry
+sync" button in `SyncStatus.tsx` covers the same need everywhere.
+
+## M7-03: `userId` is exposed via `app-layout.tsx`'s loader
+
+**Decision:** `app-layout.tsx`'s loader now returns `{ userId }` and
+threads it through `AppShell` → `Header` → `SyncStatus`, instead of
+calling `supabase.auth.getUser()` again on the client.
+
+**Why:** The offline mutation queue syncs directly from the browser
+(same direct-from-client pattern `DocumentUpload.tsx` already uses for
+Storage) and needs a `user_id` to attach to synced `expenses` rows.
+The session loader already resolved this server-side; re-deriving it
+client-side would be a redundant round trip for a value already in
+hand.
+
+## M7-04: The service worker never caches `.data` requests or page HTML — real offline data access is a separate, explicit IndexedDB view cache
+
+**Decision:** `public/sw.js`'s fetch handler explicitly never caches or
+serves from cache anything matching `*.data` (React Router's
+single-fetch loader URLs) or any navigation request — see the
+long comment at the top of that file. It only cache-first-serves
+content-hashed `/assets/*` build output, and falls back to a generic
+`/offline.html` for a failed navigation. Separately, four routes (trip
+overview, itinerary, checklist, packing list) get their own
+`clientLoader`, which calls `serverLoader()` and, on failure, falls
+back to the last snapshot saved in IndexedDB (`app/lib/offline/
+view-cache.ts`) — always labeled "showing data saved at &lt;time&gt;"
+(`OfflineBanner.tsx`), never presented as live.
+
+**Why:** The original plan was a single generic service-worker cache —
+network-first with cache fallback for every same-origin GET, including
+`.data` requests and full-page HTML — on the theory that it would
+transparently make "revisit a page you've already loaded" work
+offline. Research into React Router 7's single-fetch model surfaced a
+documented failure mode (nicknamed the "`.data` trap"): caching loader
+responses at the HTTP layer means a user can be served pre-mutation
+data after an action, or after _any_ failed fetch that isn't really
+"offline" (a cold start, a transient 5xx, an aborted request) — not
+just a genuinely offline device. The service worker has no way to tell
+those apart from inside a `fetch` handler. Full-page navigation HTML
+carries the exact same risk, since the SSR'd document embeds the same
+loader output for hydration.
+
+The fix is to never let the HTTP cache touch loader-sourced data at
+all, and instead make the one place that _does_ decide to show cached
+data (a route's own `clientLoader`) say so explicitly, with a
+timestamp — which is also strictly more honest than a service worker
+silently replaying bytes that merely _look_ fresh. This is a stricter
+rule than the originally-considered "SW caches everything you've
+visited" design, and the direct reason booking essentials, saved
+places, and emergency info (also named in spec section 10) are **not**
+yet covered — each would need the same `clientLoader` treatment
+individually, deferred here to keep this milestone's four routes
+fully, verifiably correct rather than spreading the same pattern thin
+across seven.
+
+**Why `clientLoader` with no `hydrate`:** Without `clientLoader.hydrate
+= true`, the client loader only runs on client-side navigations, never
+on the initial SSR/hydration render. That's deliberate: a hard
+refresh or deep link while genuinely offline can't reach the server at
+all, so it falls through to the service worker's generic
+`/offline.html` instead of this route-level fallback — and every
+_normal_ page load stays a single server round trip rather than
+double-fetching on every visit.
+
+## M7-05: Packing-item toggling is read-cached but not queued offline
+
+**Decision:** The packing list page gets the same `clientLoader` +
+IndexedDB offline-read treatment as the other three routes, but
+toggling a packed/not-packed item is _not_ added to the offline
+mutation queue.
+
+**Why:** Spec section 10's mutation-queue list names "checklist
+completion," not packing. Caching the packing list for reading matches
+spec's separate "cache ... packing list" requirement; queuing a
+packing toggle would be adding scope the spec never asked for.
+
+## M7-06: Offline expense creation shows an inline confirmation instead of navigating to the budget page
+
+**Decision:** After `ExpenseForm`'s offline path enqueues an expense
+(`budget-expense-new.tsx`), the page shows an inline "saved on this
+device" confirmation with "Add another" / "Back to budget" actions,
+rather than automatically navigating to the trip's budget page.
+
+**Why:** The budget page isn't one of the four routes with an offline
+view cache ([[M7-04]]) — spec section 10's own cacheable-content list
+doesn't name it. Auto-navigating there immediately after an offline
+save would hit a loader fetch that's guaranteed to fail while offline,
+replacing the confirmation with an error page. Staying put and letting
+the user decide when to leave (when they'll have a signal for it,
+implicitly) avoids manufacturing an error out of a successful save.
+
+## M7-07: The pending-sync UI is one header panel, not merged into list views
+
+**Decision:** Queued-but-unsynced mutations appear in exactly one
+place — the `SyncStatus` panel in the header (pending count badge +
+expandable list via `describeMutation`) — rather than being overlaid
+as optimistic rows into the checklist or budget list views themselves
+(beyond the one checklist checkbox's own local "Pending sync" label).
+
+**Why:** Merging queued mutations into every list view they might
+affect means reconciling two sources of truth (server rows + queued
+local edits) per view, including the ordering/formatting/grouping each
+view already does — fragile for a one-milestone feature. One
+dedicated panel is simple, honest about what's pending, and covers
+both mutation types uniformly.
+
+## M7-08: Apple touch icon generated as a PNG via `qlmanage`, no maskable icon claimed yet
+
+**Decision:** `public/icons/apple-touch-icon.png` (180×180) and two
+manifest PNG sizes (`icon-192.png`, `icon-512.png`) were rasterized
+from the existing `icon.svg` using macOS's built-in `qlmanage -t`
+QuickLook thumbnailer, not a new image-processing dependency. The
+manifest's icon entries stay `"purpose": "any"` — none are marked
+`"maskable"`.
+
+**Why:** `rel="apple-touch-icon"` requires a PNG; SVG isn't supported
+there (unlike a regular favicon `rel="icon"`). A system tool already
+does the one-off rasterization this needs, so there was no dependency
+decision to make here. Declaring `"maskable"` would be false: the
+source icon is a rounded-rect that fills its entire canvas with no
+safe-zone padding, so Android's adaptive-icon mask would clip it.
+Mis-declaring maskable support would be exactly the kind of fake
+functionality the project avoids — left as a follow-up for whenever
+the icon artwork itself gets padding added.
+
+## M7-09: `root.tsx` and `app-layout.tsx` each needed their own offline
+handling, separate from the four view-cached routes
+
+**Decision:** `root.tsx` gets `export function shouldRevalidate() {
+return false; }` next to its `loader` (no `clientLoader`). Separately,
+`app-layout.tsx` gets a `clientLoader` that runs its `serverLoader()`
+through the same `loadWithOfflineFallback()` used by the view-cached
+routes ([[M7-04]]), caching under a fixed `viewCacheKeys.session()`
+key rather than a per-trip one.
+
+**Why:** Every route in the app sits under both of these. Neither had
+a `clientLoader`, so React Router's default revalidation re-ran both
+loaders' underlying fetch on *every* client-side navigation — and with
+no `clientLoader` to catch a failure, offline turned that into an
+uncaught loader error on *any* navigation anywhere in the app,
+regardless of whether the destination route's own `clientLoader`
+handled things fine. This surfaced as the itinerary offline e2e test
+hitting the root `ErrorBoundary` ("Something went wrong") the moment
+it navigated between pages while offline, even though `trip.tsx`'s and
+`itinerary.tsx`'s own view-cache fallbacks were working correctly in
+isolation — found by logging inside `loadWithOfflineFallback` and
+seeing it resolve the cached data successfully, which meant the crash
+had to be coming from somewhere else in the same navigation.
+
+Root's loader only reads `process.env` — it's fixed for the life of
+the deployment, so there's nothing to revalidate and `shouldRevalidate:
+false` is the correct fix on its own merits, not just an offline
+workaround. `app-layout.tsx`'s loader resolves the session's
+`user_id` from the server ([[M7-03]]), which is a real network call,
+so it gets the same cache-and-fall-back treatment as the view-cached
+routes instead.

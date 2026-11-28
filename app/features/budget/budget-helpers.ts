@@ -14,6 +14,16 @@ function isLive(expense: Expense): boolean {
   return expense.status !== "void";
 }
 
+/** Combines an expense form's separate `date`/`time` fields into the
+ * literal UTC wall-clock instant `expenses.expense_at` stores — see
+ * `app/features/budget/schema.ts`'s note on why there's no timezone
+ * column. Shared by the route action (online) and the offline mutation
+ * queue's enqueue step, so the two paths can never compute this
+ * differently. */
+export function toExpenseAt(date: string, time: string): string {
+  return new Date(`${date}T${time || "12:00"}:00Z`).toISOString();
+}
+
 export interface BudgetSummary {
   budgetAmount: number | null;
   budgetCurrency: string | null;

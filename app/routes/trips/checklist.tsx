@@ -2,6 +2,7 @@ import { CheckSquare, Pencil, Plus, Trash2 } from "lucide-react";
 import { Form, Link, data } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
+import { OfflineBanner } from "~/components/layout/OfflineBanner";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Badge } from "~/components/ui/Badge";
 import { Button } from "~/components/ui/Button";
@@ -15,10 +16,16 @@ import {
   CHECKLIST_STATUS_LABELS,
   PRIORITY_LABELS,
 } from "~/features/checklist/checklist-category";
+import { ChecklistToggle } from "~/features/checklist/ChecklistToggle";
 import {
   groupChecklistByCategory,
   summarizeChecklist,
 } from "~/features/checklist/checklist-helpers";
+import {
+  loadWithOfflineFallback,
+  offlineInfo,
+  viewCacheKeys,
+} from "~/lib/offline/view-cache";
 import { requireSession } from "~/lib/supabase/session";
 
 import type { Route } from "./+types/checklist";
@@ -58,6 +65,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     summary: summarizeChecklist(items ?? []),
     templates: templates ?? [],
   };
+}
+
+/** Offline access to the checklist (spec section 10) — see
+ * DECISIONS.md M7-04 and trip.tsx's identical pattern. */
+export async function clientLoader({ params, serverLoader }: Route.ClientLoaderArgs) {
+  return loadWithOfflineFallback(viewCacheKeys.checklist(params.tripId!), serverLoader);
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -139,10 +152,12 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 export default function Checklist({ loaderData, actionData }: Route.ComponentProps) {
   const { trip, groups, summary, templates } = loaderData;
+  const { offline, cachedAt } = offlineInfo(loaderData);
 
   return (
     <div>
       <BackLink to={`/trips/${trip.id}`} label={trip.name} />
+      {offline && cachedAt && <OfflineBanner cachedAt={cachedAt} />}
       <PageHeader
         title="Checklist"
         description={
@@ -219,31 +234,7 @@ export default function Checklist({ loaderData, actionData }: Route.ComponentPro
                     className="flex flex-wrap items-start justify-between gap-3"
                   >
                     <div className="flex items-start gap-2">
-                      <Form method="post">
-                        <input type="hidden" name="item_id" value={item.id} />
-                        <input type="hidden" name="intent" value="toggle_status" />
-                        <input
-                          type="hidden"
-                          name="next_status"
-                          value={item.status === "done" ? "pending" : "done"}
-                        />
-                        <button
-                          type="submit"
-                          aria-label={
-                            item.status === "done"
-                              ? `Mark ${item.title} as not done`
-                              : `Mark ${item.title} as done`
-                          }
-                          className="border-border mt-0.5 flex size-5 items-center justify-center rounded border"
-                        >
-                          {item.status === "done" && (
-                            <CheckSquare
-                              aria-hidden="true"
-                              className="text-primary size-4"
-                            />
-                          )}
-                        </button>
-                      </Form>
+                      <ChecklistToggle tripId={trip.id} item={item} />
                       <div>
                         <p
                           className={

@@ -5,24 +5,30 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 6 (checklist, bucket list and packing) complete.
-Sign in/up, a real Postgres schema with RLS, profile settings, the full
-trip lifecycle, a day-based itinerary, a global/trip-scoped places
-library with a real Mapbox map, a must-try list, budget tracking
-(per-trip allocations, multi-currency expenses, receipts via Supabase
-Storage, charts, CSV export), a booking vault (flights, stays, tickets
-— all with a chronological timeline), a document vault (standalone,
-trip-scoped, or booking-scoped attachments), a per-trip checklist and
-packing list (with seeded, read-only checklist templates), and a global
-bucket list (filters, map view, convert-to-trip/link-to-trip) are all
-live against a real Supabase project.
+**Status:** Milestone 7 (PWA and offline) complete. Sign in/up, a real
+Postgres schema with RLS, profile settings, the full trip lifecycle, a
+day-based itinerary, a global/trip-scoped places library with a real
+Mapbox map, a must-try list, budget tracking (per-trip allocations,
+multi-currency expenses, receipts via Supabase Storage, charts, CSV
+export), a booking vault (flights, stays, tickets — all with a
+chronological timeline), a document vault (standalone, trip-scoped, or
+booking-scoped attachments), a per-trip checklist and packing list
+(with seeded, read-only checklist templates), a global bucket list
+(filters, map view, convert-to-trip/link-to-trip), and offline support
+(installable manifest, a hand-written service worker, an offline view
+cache for the trip overview/itinerary/checklist/packing pages, and an
+offline mutation queue for checklist toggles and expense creation) are
+all live against a real Supabase project.
 
 ## Stack
 
 React Router 7 (framework mode, SSR) · TypeScript · Tailwind CSS v4 ·
 Supabase (Postgres, Auth, `@supabase/ssr`, Storage) · Zod · React Hook
 Form · Mapbox GL JS · Recharts · Vite · Vitest + Testing Library ·
-Playwright · ESLint + Prettier · lucide-react icons.
+Playwright · ESLint + Prettier · lucide-react icons. Offline support
+(service worker, IndexedDB) is hand-written against native browser
+APIs — no `vite-plugin-pwa`/Workbox or `idb` (see `DECISIONS.md`
+M7-01).
 
 ## Requirements
 
@@ -123,7 +129,7 @@ app/
   app.css                    # Tailwind import + design tokens (@theme)
   routes/
     auth/                      # sign-up, sign-in, sign-out — outside the app shell
-    app-layout.tsx               # session gate + AppShell for everything else
+    app-layout.tsx               # session gate + AppShell, exposes userId (Milestone 7)
     trips/                         # list, new, overview, edit, itinerary, budget, bookings, documents, checklist, packing (M2–6)
     explore/                         # places + must-try CRUD (Milestone 3)
     bucket-list/                       # index, new, item detail, edit (Milestone 6)
@@ -133,9 +139,11 @@ app/
   features/
     trips/, places/, itinerary/, must-try/, budget/, bookings/, documents/,
     checklist/, packing/, bucket-list/   # Zod schemas, forms, helpers
+    checklist/ChecklistToggle.tsx                        # offline-aware toggle (Milestone 7)
     shared/location-category.ts                         # category domain shared by places/itinerary
   components/
     layout/                  # app shell, nav, header, theme toggle, AuthShell
+    layout/SyncStatus.tsx, OfflineBanner.tsx    # pending-sync panel, cached-data banner (M7)
     ui/                        # Button, Card, EmptyState, Input, Label, Select, ...
   lib/
     utils/cn.ts                 # className helper
@@ -144,10 +152,11 @@ app/
     maps/                             # map provider abstraction + Mapbox implementation
     supabase/                           # database.types.ts, browser.ts, server.ts, session.ts
     validation/                           # Zod schemas for actions (auth, profile)
+    offline/                              # IndexedDB, mutation queue, view cache, SW registration (M7)
 supabase/
   migrations/                # hand-written SQL, applied via the Supabase MCP server
 tests/
   unit/                            # Vitest
   e2e/                               # Playwright (global-setup.ts seeds an e2e test user)
-public/                                # static assets, manifest, icons
+public/                                # static assets, manifest, icons, sw.js, offline.html (M7)
 ```

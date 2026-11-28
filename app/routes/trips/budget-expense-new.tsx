@@ -1,10 +1,14 @@
-import { data, redirect } from "react-router";
+import { useState } from "react";
+import { Link, data, redirect } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
 import { PageHeader } from "~/components/layout/PageHeader";
+import { Button } from "~/components/ui/Button";
 
+import { toExpenseAt } from "~/features/budget/budget-helpers";
 import { ExpenseForm } from "~/features/budget/ExpenseForm";
 import { expensePayloadSchema } from "~/features/budget/schema";
+import { enqueueExpenseCreate } from "~/lib/offline/mutation-queue";
 import { requireSession } from "~/lib/supabase/session";
 
 import type { Route } from "./+types/budget-expense-new";
@@ -51,7 +55,7 @@ export async function action({ request, params }: Route.ActionArgs) {
   }
 
   const { date, time, ...rest } = parsed.data;
-  const expense_at = new Date(`${date}T${time || "12:00"}:00Z`).toISOString();
+  const expense_at = toExpenseAt(date, time);
 
   const { error } = await supabase.from("expenses").insert({
     ...rest,
@@ -66,6 +70,41 @@ export async function action({ request, params }: Route.ActionArgs) {
 
 export default function NewExpense({ loaderData, actionData }: Route.ComponentProps) {
   const { trip, places, bookings } = loaderData;
+  const [savedOffline, setSavedOffline] = useState(false);
+
+  if (savedOffline) {
+    return (
+      <div>
+        <BackLink to={`/trips/${trip.id}/budget`} label="Budget & expenses" />
+        <PageHeader title="Add expense" />
+        {/* Deliberately doesn't auto-navigate to the budget page: unlike
+            the 4 routes with their own offline view cache (trip
+            overview, itinerary, checklist, packing — see
+            DECISIONS.md M7-04), the budget page has no offline fallback
+            yet, so jumping there now would show an error instead of a
+            confirmation. */}
+        <p className="text-foreground text-sm">
+          Saved on this device — it&apos;ll sync to the budget once you&apos;re back
+          online.
+        </p>
+        <div className="mt-4 flex items-center gap-3">
+          <Button
+            type="button"
+            variant="secondary"
+            onClick={() => setSavedOffline(false)}
+          >
+            Add another
+          </Button>
+          <Link
+            to={`/trips/${trip.id}/budget`}
+            className="text-muted-foreground hover:text-foreground text-sm font-medium"
+          >
+            Back to budget
+          </Link>
+        </div>
+      </div>
+    );
+  }
 
   return (
     <div>
@@ -78,6 +117,14 @@ export default function NewExpense({ loaderData, actionData }: Route.ComponentPr
         places={places}
         bookings={bookings}
         cancelTo={`/trips/${trip.id}/budget`}
+        onOfflineSubmit={(values) => {
+          const { date, time, ...rest } = values;
+          void enqueueExpenseCreate(trip.id, {
+            ...rest,
+            expense_at: toExpenseAt(date, time),
+          });
+          setSavedOffline(true);
+        }}
       />
     </div>
   );

@@ -2,6 +2,7 @@ import { Luggage, Pencil, Plus, Trash2 } from "lucide-react";
 import { Form, Link, data } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
+import { OfflineBanner } from "~/components/layout/OfflineBanner";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Badge } from "~/components/ui/Badge";
 import { Button } from "~/components/ui/Button";
@@ -14,6 +15,11 @@ import {
   groupPackingByCategory,
   summarizePacking,
 } from "~/features/packing/packing-helpers";
+import {
+  loadWithOfflineFallback,
+  offlineInfo,
+  viewCacheKeys,
+} from "~/lib/offline/view-cache";
 import { requireSession } from "~/lib/supabase/session";
 
 import type { Route } from "./+types/packing";
@@ -51,6 +57,14 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   };
 }
 
+/** Offline access to the packing list (spec section 10) — see
+ * DECISIONS.md M7-04 and trip.tsx's identical pattern. Toggling an item
+ * is not queued offline (only checklist completion is, per spec) — it
+ * stays online-only, same as before this milestone. */
+export async function clientLoader({ params, serverLoader }: Route.ClientLoaderArgs) {
+  return loadWithOfflineFallback(viewCacheKeys.packing(params.tripId!), serverLoader);
+}
+
 export async function action({ request }: Route.ActionArgs) {
   const { supabase, headers } = await requireSession(request);
   const formData = await request.formData();
@@ -85,10 +99,12 @@ export async function action({ request }: Route.ActionArgs) {
 
 export default function Packing({ loaderData, actionData }: Route.ComponentProps) {
   const { trip, groups, summary } = loaderData;
+  const { offline, cachedAt } = offlineInfo(loaderData);
 
   return (
     <div>
       <BackLink to={`/trips/${trip.id}`} label={trip.name} />
+      {offline && cachedAt && <OfflineBanner cachedAt={cachedAt} />}
       <PageHeader
         title="Packing list"
         description={

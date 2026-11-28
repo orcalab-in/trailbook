@@ -8,6 +8,7 @@ import { Input } from "~/components/ui/Input";
 import { Label } from "~/components/ui/Label";
 import { Select } from "~/components/ui/Select";
 import { Textarea } from "~/components/ui/Textarea";
+import { useOnlineStatus } from "~/lib/offline/online-status";
 
 import {
   EXPENSE_CATEGORIES,
@@ -57,6 +58,7 @@ export function ExpenseForm({
   places,
   bookings,
   cancelTo,
+  onOfflineSubmit,
 }: {
   defaultValues?: Partial<ExpenseFormValues>;
   submitLabel: string;
@@ -65,10 +67,16 @@ export function ExpenseForm({
   places: { id: string; name: string }[];
   bookings: { id: string; title: string }[];
   cancelTo: string;
+  /** When provided, called instead of a normal form submission while
+   * offline — only the "create" flow passes this (see
+   * budget-expense-new.tsx); editing offline isn't queued (spec section
+   * 10 only names expense *creation* — DECISIONS.md M7-02). */
+  onOfflineSubmit?: (values: ExpenseFormData) => void;
 }) {
   const submit = useSubmit();
   const navigation = useNavigation();
   const isSubmitting = navigation.state === "submitting";
+  const isOnline = useOnlineStatus();
 
   const form = useForm<ExpenseFormValues, unknown, ExpenseFormData>({
     resolver: zodResolver(expenseFormSchema),
@@ -76,6 +84,10 @@ export function ExpenseForm({
   });
 
   const onValid = (values: ExpenseFormData) => {
+    if (!isOnline && onOfflineSubmit) {
+      onOfflineSubmit(values);
+      return;
+    }
     void submit(values, { method: "post", encType: "application/json" });
   };
 
@@ -286,9 +298,20 @@ export function ExpenseForm({
         </p>
       )}
 
+      {!isOnline && onOfflineSubmit && (
+        <p className="text-muted-foreground text-sm">
+          You&apos;re offline — this will be saved and synced automatically once
+          you&apos;re back online.
+        </p>
+      )}
+
       <div className="flex items-center gap-3">
         <Button type="submit" disabled={isSubmitting}>
-          {isSubmitting ? "Saving…" : submitLabel}
+          {isSubmitting
+            ? "Saving…"
+            : !isOnline && onOfflineSubmit
+              ? "Save offline"
+              : submitLabel}
         </Button>
         <Link
           to={cancelTo}

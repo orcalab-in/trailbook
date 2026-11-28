@@ -12,6 +12,7 @@ import {
 import { Form, Link, data } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
+import { OfflineBanner } from "~/components/layout/OfflineBanner";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { Badge } from "~/components/ui/Badge";
 import { Button } from "~/components/ui/Button";
@@ -29,6 +30,11 @@ import {
 import { ITINERARY_STATUS_LABELS } from "~/features/itinerary/schema";
 import { LOCATION_CATEGORY_LABELS } from "~/features/shared/location-category";
 import { utcToZonedParts, zonedTimeToUtc } from "~/lib/datetime/zoned";
+import {
+  loadWithOfflineFallback,
+  offlineInfo,
+  viewCacheKeys,
+} from "~/lib/offline/view-cache";
 import { requireSession } from "~/lib/supabase/session";
 import type { Tables } from "~/lib/supabase/database.types";
 
@@ -65,6 +71,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
   const overlapping = findOverlappingIds(items);
 
   return { trip, grouped, overlapping: [...overlapping], days };
+}
+
+/** Offline access to the itinerary (spec section 10) — see
+ * DECISIONS.md M7-04 and trip.tsx's identical pattern. */
+export async function clientLoader({ params, serverLoader }: Route.ClientLoaderArgs) {
+  return loadWithOfflineFallback(viewCacheKeys.itinerary(params.tripId!), serverLoader);
 }
 
 async function nextSequenceOrder(
@@ -221,11 +233,13 @@ type ItemWithPlace = Tables<"itinerary_items"> & {
 
 export default function Itinerary({ loaderData, actionData }: Route.ComponentProps) {
   const { trip, grouped, overlapping, days } = loaderData;
+  const { offline, cachedAt } = offlineInfo(loaderData);
   const dayOptions = [...days, ""];
 
   return (
     <div>
       <BackLink to={`/trips/${trip.id}`} label={trip.name} />
+      {offline && cachedAt && <OfflineBanner cachedAt={cachedAt} />}
       <PageHeader
         title="Itinerary"
         description="Day-by-day plan for this trip."
