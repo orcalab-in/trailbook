@@ -449,3 +449,126 @@ feature (only archive/restore, per spec 7.3 — see M2-01).
 e2e test account indefinitely. Caught in the process: the first several
 runs' cleanup silently failed (permission denied, M2-06) and left four
 orphaned trips, which were removed by hand once the grant was fixed.
+
+## M3-01: `itinerary_items.day_date` is a real column, not in `PROJECT_SPEC.md`'s schema sketch
+
+**Decision:** Added a nullable `day_date date` column to `itinerary_items`,
+separate from `start_at`/`end_at`, even though section 8's schema list for
+this table only shows `start_at`/`end_at`/`timezone`.
+
+**Why:** Section 7.6's prose asks for a day-based timeline with empty
+days, moving items between days, and items that "can be unscheduled"
+(section 10) — all at once. With only a timestamp column, an unscheduled
+item would have nowhere to live and "move to day N" would mean
+fabricating a time just to pick a date. `day_date` is the single source
+of truth for which day (or the fixed "Unscheduled" bucket, `null`) an
+item belongs to; `start_at`/`end_at` separately carry time-of-day when
+it's actually known. The "move to a different day" action
+(`app/routes/trips/itinerary.tsx`) re-anchors `start_at`/`end_at` onto
+the new day using the item's own timezone (or clears them, moving to
+Unscheduled) so the two never drift out of sync.
+
+## M3-02: One shared category domain for `places` and `itinerary_items`; a separate one for `must_try_items`
+
+**Decision:** `app/features/shared/location-category.ts` defines a
+single `LOCATION_CATEGORIES` list (activity, transport, accommodation,
+food, sightseeing, rest, shopping, nature, nightlife, other) used by
+both `places.category` and `itinerary_items.category`.
+`must_try_items.category` uses its own, spec-given domain (food/drink,
+experience, place, shopping, photo spot, local culture, other).
+
+**Why:** Section 7.6 gives itinerary categories explicitly; section 7.7
+doesn't give place categories at all, and section 7.8 gives must-try
+_types_ that are semantically about the kind of must-try thing, not a
+place/activity category. Sharing one domain between places and itinerary
+items means converting a place into an itinerary entry (or the reverse)
+never needs a remapping step — the category value is already valid in
+both. Must-try's domain stays separate since its values genuinely don't
+correspond to activity/place categories (e.g. "photo spot" isn't a
+place type, "experience" isn't an itinerary category).
+
+## M3-03: Hand-rolled IANA timezone conversion (`app/lib/datetime/zoned.ts`), no new dependency
+
+**Decision:** Added `zonedTimeToUtc`/`utcToZonedParts`, using the
+`Intl.DateTimeFormat`-offset-correction idiom, instead of adding
+`date-fns-tz`, `luxon`, or similar.
+
+**Why:** Section 7.6 explicitly requires preserving date/time semantics
+"correctly across timezone changes" for itinerary items — a day+time
+entered in the trip's (or item's) timezone must round-trip through the
+`timestamptz` column without drifting across a DST boundary. The
+correction trick (format a UTC guess in the target zone, measure the
+drift, undo it) is a well-known, single-pass-correct approach for every
+real IANA offset, including DST transitions, and is tested directly
+(`tests/unit/zoned.test.ts`) against India (fixed UTC+5:30) and New York
+in both DST and non-DST months. Revisit if a future milestone needs
+heavier calendar math (recurring events, cross-zone comparisons at
+scale) that genuinely outgrows this.
+
+## M3-04: Must-try → place/itinerary "conversion" reuses data, doesn't transfer ownership
+
+**Decision:** Converting a must-try item to a place (`app/routes/
+explore/must-try.tsx`'s `convert_to_place` action) creates a new
+`places` row from the must-try item's fields and links it back via
+`must_try_items.place_id` — the must-try item itself isn't deleted or
+changed otherwise. Converting to an itinerary item instead _links_ to
+`/trips/:tripId/itinerary/new?from_must_try=<id>`, which prefills the
+new item's form from the must-try item's data and, only on successful
+save, sets the must-try item's `status` to `planned`.
+
+**Why:** Section 7.8 asks for must-try items to be "convertible into
+itinerary items or places without duplicate data." Neither `places` nor
+`itinerary_items` has a column linking back to the must-try item that
+spawned them (not in section 8's schema, and adding one for a single
+one-way action isn't justified), so "no duplicate data" is satisfied by
+never asking the user to re-type what they already entered — the place
+conversion is instant and reuses the fields directly; the itinerary
+conversion needs a day/time decision a human has to make, so it opens a
+prefilled form rather than guessing one. A must-try item keeps existing
+after either conversion (spec doesn't say to remove it, and someone may
+still want "want to try" visible as a standalone idea).
+
+## M3-05: Map provider abstraction ships with a real Mapbox implementation, not a stub
+
+**Decision:** `app/lib/maps/MapView.tsx` picks between `MapboxMapView`
+(real `mapbox-gl` usage) and a plain "not configured" message based on
+whether `MAPBOX_PUBLIC_TOKEN` is set, rather than deferring the whole
+map feature. The user explicitly chose to obtain a Mapbox token for
+this milestone rather than defer. `mapbox-gl` is loaded via a dynamic
+`import()` inside a `useEffect` (never at module scope) since it touches
+`window`/`document` on import and this app renders with SSR.
+
+**Why:** Section 7.7 requires "map and list views" and an abstracted
+map provider; faking a map (static image, placeholder pins) would be
+exactly the kind of fake functionality the project rules disallow.
+Mapbox is a paid-tier-capable third-party service needing an account —
+asked about explicitly before adding it (see chat), rather than silently
+assumed. The fallback still renders a clear, honest message instead of
+a broken map on any deployment that hasn't set the token.
+
+## M3-06: `service_role` and `authenticated` both granted in the Milestone 3 migration itself
+
+**Decision:** `places_itinerary_items_must_try_items` grants
+`authenticated` _and_ `service_role` on all three new tables in the same
+migration that creates them, rather than two follow-up migrations.
+
+**Why:** M1-06 and M2-06 both found the same class of gap — RLS and
+`bypassrls` are orthogonal to table-level `GRANT`s, and missing one is
+silent until something (a user request, an e2e cleanup script) actually
+needs that role. Having now hit this twice, granting both roles up
+front for every new table is cheaper than finding the gap a third time.
+
+## M3-07: Dedicated Playwright port (3100), not the default 3000
+
+**Decision:** `playwright.config.ts` runs Trailbook's e2e server on
+port 3100 (`PORT=3100` passed to the spawned `webServer` command) rather
+than the default 3000.
+
+**Why:** `reuseExistingServer: true` (the non-CI default) means
+Playwright silently reuses _whatever_ is already listening on the
+target port — including an unrelated project's dev server left running
+from something else entirely. That happened during this milestone: an
+unrelated Next.js dev server was bound to :3000, and every single e2e
+test (including previously-passing ones) failed with sign-in timeouts
+until the mismatch was found. A dedicated, less commonly used port
+makes that collision far less likely to recur silently.

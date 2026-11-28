@@ -5,17 +5,18 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 2 (trips) complete. Sign in/up, a real Postgres
-schema with RLS, profile settings, and the full trip lifecycle (create,
-edit, archive/restore, filter/search/sort) are live against a real
-Supabase project. No itinerary/budget/booking UI yet.
+**Status:** Milestone 3 (itinerary and places) complete. Sign in/up, a
+real Postgres schema with RLS, profile settings, the full trip
+lifecycle, a day-based itinerary, a global/trip-scoped places library
+with a real Mapbox map, and a must-try list are all live against a real
+Supabase project. No budget/booking/checklist UI yet.
 
 ## Stack
 
 React Router 7 (framework mode, SSR) · TypeScript · Tailwind CSS v4 ·
 Supabase (Postgres, Auth, `@supabase/ssr`) · Zod · React Hook Form ·
-Vite · Vitest + Testing Library · Playwright · ESLint + Prettier ·
-lucide-react icons.
+Mapbox GL JS · Vite · Vitest + Testing Library · Playwright · ESLint +
+Prettier · lucide-react icons.
 
 ## Requirements
 
@@ -49,6 +50,18 @@ cp .env.example .env.local
    `generate_typescript_types` tool).
 
 `.env.local` is gitignored and never committed.
+
+### Map setup (optional)
+
+The places map view needs a Mapbox public token:
+
+- `MAPBOX_PUBLIC_TOKEN` — create a token at
+  [account.mapbox.com](https://account.mapbox.com/access-tokens/) and
+  set it in `.env.local`. It's a Mapbox _public_ token, meant for
+  client-side use (see `DECISIONS.md` M3-05).
+
+Without it, the map view shows a plain "not configured" message
+instead of a map — everything else works normally.
 
 ## Run
 
@@ -88,8 +101,10 @@ npx playwright install chromium webkit
 npm run test:e2e
 ```
 
-This builds the app and serves it on `:3000` automatically (see
-`playwright.config.ts`), and runs against the Supabase project configured
+This builds the app and serves it on `:3100` automatically (see
+`playwright.config.ts` — a dedicated port, not the common default 3000,
+so it can't silently reuse an unrelated project's dev server; see
+`DECISIONS.md` M3-07), and runs against the Supabase project configured
 in `.env.local` — a global setup step ensures a fixed e2e test account
 exists before the suite runs.
 
@@ -103,16 +118,23 @@ app/
   routes/
     auth/                      # sign-up, sign-in, sign-out — outside the app shell
     app-layout.tsx               # session gate + AppShell for everything else
-    more/settings.tsx              # profile settings (reads/writes `profiles`)
-    ...                               # one file per route; more/ is a nested layout
+    trips/                         # list, new, overview, edit, itinerary (Milestone 2–3)
+    explore/                         # places + must-try CRUD (Milestone 3)
+    more/settings.tsx                 # profile settings (reads/writes `profiles`)
+    ...                                  # one file per route; more/ is a nested layout
+  features/
+    trips/, places/, itinerary/, must-try/   # Zod schemas, forms, feature-local helpers
+    shared/location-category.ts                # category domain shared by places/itinerary
   components/
     layout/                  # app shell, nav, header, theme toggle, AuthShell
-    ui/                        # Button, Card, EmptyState, Input, Label
+    ui/                        # Button, Card, EmptyState, Input, Label, Select, ...
   lib/
     utils/cn.ts                 # className helper
     theme.ts                      # light/dark theme logic
-    supabase/                       # database.types.ts, browser.ts, server.ts, session.ts
-    validation/                       # Zod schemas for actions (auth, profile)
+    datetime/zoned.ts               # IANA timezone <-> UTC conversion (no date library)
+    maps/                             # map provider abstraction + Mapbox implementation
+    supabase/                           # database.types.ts, browser.ts, server.ts, session.ts
+    validation/                           # Zod schemas for actions (auth, profile)
 supabase/
   migrations/                # hand-written SQL, applied via the Supabase MCP server
 tests/
@@ -120,6 +142,3 @@ tests/
   e2e/                               # Playwright (global-setup.ts seeds an e2e test user)
 public/                                # static assets, manifest, icons
 ```
-
-Feature-specific folders (`app/features/`, `app/services/`, etc.) will be
-added starting Milestone 2 — see `DECISIONS.md` M0-10.

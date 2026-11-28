@@ -3,7 +3,7 @@ import {
   ArchiveRestore,
   Backpack,
   Calendar,
-  ClipboardList,
+  Clock,
   MapPin,
   Pencil,
   Ticket,
@@ -37,7 +37,12 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw new Response("Trip not found.", { status: 404 });
   }
 
-  return { trip };
+  const { count: itineraryCount } = await supabase
+    .from("itinerary_items")
+    .select("id", { count: "exact", head: true })
+    .eq("trip_id", params.tripId!);
+
+  return { trip, itineraryCount: itineraryCount ?? 0 };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -61,7 +66,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function TripOverview({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip } = loaderData;
+  const { trip, itineraryCount } = loaderData;
   const destinations = [...trip.trip_destinations].sort(
     (a, b) => a.sequence_order - b.sequence_order,
   );
@@ -159,11 +164,28 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
             </Card>
           )}
 
-          <EmptyState
-            icon={ClipboardList}
-            title="Itinerary comes in Milestone 3"
-            description="Day-by-day planning, places and activities will show up here."
-          />
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-foreground mb-1 flex items-center gap-1.5 font-medium">
+                  <Clock aria-hidden="true" className="size-4" />
+                  Itinerary
+                </h2>
+                <p className="text-muted-foreground text-sm">
+                  {itineraryCount === 0
+                    ? "No items yet."
+                    : `${itineraryCount} item${itineraryCount === 1 ? "" : "s"} planned.`}
+                </p>
+              </div>
+              <Link
+                to={`/trips/${trip.id}/itinerary`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                Open itinerary
+              </Link>
+            </div>
+          </Card>
+
           <EmptyState
             icon={Ticket}
             title="Bookings come in Milestone 5"

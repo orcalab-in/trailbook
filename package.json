@@ -17,14 +17,15 @@
     "test:e2e": "node --env-file-if-exists=.env.local ./node_modules/.bin/playwright test"
   },
   "dependencies": {
+    "@hookform/resolvers": "7.0.9",
     "@react-router/node": "7.18.7",
     "@react-router/serve": "7.18.7",
-    "@hookform/resolvers": "7.0.9",
     "@supabase/ssr": "0.12.7",
     "@supabase/supabase-js": "2.119.2",
     "clsx": "2.1.1",
     "isbot": "5.1.36",
     "lucide-react": "1.82.0",
+    "mapbox-gl": "^3.36.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
     "react-hook-form": "7.92.0",

@@ -38,11 +38,15 @@ export const meta: Route.MetaFunction = () => [
 // SUPABASE_URL and the publishable key are safe for the client bundle by
 // design (see DECISIONS.md M0-12) — exposed via loader data rather than
 // import.meta.env so a runtime env change doesn't require a rebuild.
+// MAPBOX_PUBLIC_TOKEN is a Mapbox *public* token, meant for client-side
+// use, and is nullable so a deploy without one still renders — see
+// DECISIONS.md M3-xx and app/lib/maps/MapView.tsx's fallback.
 export async function loader() {
   return {
     env: {
       SUPABASE_URL: process.env.SUPABASE_URL!,
       SUPABASE_PUBLISHABLE_KEY: process.env.SUPABASE_PUBLISHABLE_KEY!,
+      MAPBOX_PUBLIC_TOKEN: process.env.MAPBOX_PUBLIC_TOKEN ?? null,
     },
   };
 }

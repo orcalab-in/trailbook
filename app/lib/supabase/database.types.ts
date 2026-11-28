@@ -13,6 +13,245 @@ export type Database = {
   };
   public: {
     Tables: {
+      itinerary_items: {
+        Row: {
+          category: string;
+          cost_currency: string | null;
+          cost_estimate: number | null;
+          created_at: string;
+          day_date: string | null;
+          description: string | null;
+          end_at: string | null;
+          id: string;
+          latitude: number | null;
+          location_text: string | null;
+          longitude: number | null;
+          place_id: string | null;
+          sequence_order: number;
+          start_at: string | null;
+          status: string;
+          timezone: string | null;
+          title: string;
+          trip_id: string;
+          updated_at: string;
+          url: string | null;
+          user_id: string;
+        };
+        Insert: {
+          category?: string;
+          cost_currency?: string | null;
+          cost_estimate?: number | null;
+          created_at?: string;
+          day_date?: string | null;
+          description?: string | null;
+          end_at?: string | null;
+          id?: string;
+          latitude?: number | null;
+          location_text?: string | null;
+          longitude?: number | null;
+          place_id?: string | null;
+          sequence_order?: number;
+          start_at?: string | null;
+          status?: string;
+          timezone?: string | null;
+          title: string;
+          trip_id: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id: string;
+        };
+        Update: {
+          category?: string;
+          cost_currency?: string | null;
+          cost_estimate?: number | null;
+          created_at?: string;
+          day_date?: string | null;
+          description?: string | null;
+          end_at?: string | null;
+          id?: string;
+          latitude?: number | null;
+          location_text?: string | null;
+          longitude?: number | null;
+          place_id?: string | null;
+          sequence_order?: number;
+          start_at?: string | null;
+          status?: string;
+          timezone?: string | null;
+          title?: string;
+          trip_id?: string;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "itinerary_items_place_id_fkey";
+            columns: ["place_id"];
+            isOneToOne: false;
+            referencedRelation: "places";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "itinerary_items_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      must_try_items: {
+        Row: {
+          category: string;
+          created_at: string;
+          currency: string | null;
+          description: string | null;
+          estimated_cost: number | null;
+          id: string;
+          image_path: string | null;
+          name: string;
+          notes: string | null;
+          place_id: string | null;
+          priority: number;
+          status: string;
+          trip_id: string | null;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          currency?: string | null;
+          description?: string | null;
+          estimated_cost?: number | null;
+          id?: string;
+          image_path?: string | null;
+          name: string;
+          notes?: string | null;
+          place_id?: string | null;
+          priority?: number;
+          status?: string;
+          trip_id?: string | null;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          currency?: string | null;
+          description?: string | null;
+          estimated_cost?: number | null;
+          id?: string;
+          image_path?: string | null;
+          name?: string;
+          notes?: string | null;
+          place_id?: string | null;
+          priority?: number;
+          status?: string;
+          trip_id?: string | null;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "must_try_items_place_id_fkey";
+            columns: ["place_id"];
+            isOneToOne: false;
+            referencedRelation: "places";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "must_try_items_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      places: {
+        Row: {
+          address: string | null;
+          category: string;
+          city: string | null;
+          country: string | null;
+          created_at: string;
+          description: string | null;
+          id: string;
+          latitude: number | null;
+          longitude: number | null;
+          must_try: boolean;
+          name: string;
+          opening_hours_text: string | null;
+          personal_rating: number | null;
+          price_range: number | null;
+          region: string | null;
+          source_url: string | null;
+          status: string;
+          tags: string[];
+          trip_id: string | null;
+          updated_at: string;
+          url: string | null;
+          user_id: string;
+        };
+        Insert: {
+          address?: string | null;
+          category?: string;
+          city?: string | null;
+          country?: string | null;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          latitude?: number | null;
+          longitude?: number | null;
+          must_try?: boolean;
+          name: string;
+          opening_hours_text?: string | null;
+          personal_rating?: number | null;
+          price_range?: number | null;
+          region?: string | null;
+          source_url?: string | null;
+          status?: string;
+          tags?: string[];
+          trip_id?: string | null;
+          updated_at?: string;
+          url?: string | null;
+          user_id: string;
+        };
+        Update: {
+          address?: string | null;
+          category?: string;
+          city?: string | null;
+          country?: string | null;
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          latitude?: number | null;
+          longitude?: number | null;
+          must_try?: boolean;
+          name?: string;
+          opening_hours_text?: string | null;
+          personal_rating?: number | null;
+          price_range?: number | null;
+          region?: string | null;
+          source_url?: string | null;
+          status?: string;
+          tags?: string[];
+          trip_id?: string | null;
+          updated_at?: string;
+          url?: string | null;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "places_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       profiles: {
         Row: {
           created_at: string;

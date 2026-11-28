@@ -274,17 +274,120 @@ schema/security/design choice.
 
 ---
 
-## Milestone 3 — Itinerary and places ⬜
+## Milestone 3 — Itinerary and places ✅
 
-- Day-based itinerary timeline; add/edit/duplicate/reorder entries;
-  move entries between days; overlap warnings (non-blocking).
-- Places CRUD, global or trip-scoped; map provider interface
-  (`app/lib/maps/`) behind which Mapbox lives — first real use of the
-  `MAPBOX_PUBLIC_TOKEN` env var, with a graceful no-map fallback if unset.
-- Must-try items, convertible to/from places and itinerary entries
-  without duplicating data.
+**Scope:** a real trip planner on top of three new tables — day-based
+itinerary entries, a global/trip-scoped places library, and a must-try
+list, plus a real (not stubbed) map provider behind an abstraction.
 
-**Deliverable:** a usable trip planner (spec section 7.6–7.8).
+### Tasks
+
+- [x] `places`, `itinerary_items`, `must_try_items` tables, RLS, and
+      indexes (migration `places_itinerary_items_must_try_items`),
+      with `authenticated` _and_ `service_role` granted up front
+      (`DECISIONS.md` M3-06) — plus `itinerary_items.day_date`, a
+      column not in `PROJECT_SPEC.md`'s own schema sketch but required
+      by its prose (`DECISIONS.md` M3-01).
+- [x] Day-based itinerary timeline (`/trips/:tripId/itinerary`) — add,
+      edit, duplicate, delete, reorder within a day, and move between
+      days (re-anchoring the item's time onto the new day, or clearing
+      it for "Unscheduled" — `DECISIONS.md` M3-01); non-blocking
+      overlap warnings; a per-day summary (item count + cost estimates,
+      kept per-currency rather than summed, since converting currencies
+      isn't this app's job until Milestone 4).
+- [x] Places library (`/explore`) — CRUD, global or trip-scoped, list
+      and map views, filters (category/trip/search), a real Mapbox map
+      behind `app/lib/maps/`'s provider abstraction (`DECISIONS.md`
+      M3-05), with a clear fallback message on any deployment that
+      hasn't set `MAPBOX_PUBLIC_TOKEN`.
+- [x] Must-try list (`/explore/must-try`) — CRUD, global or
+      trip-scoped, optionally linked to a place; "Save as place" and
+      "Add to itinerary" actions that reuse the must-try item's own
+      data rather than asking the user to re-enter it (`DECISIONS.md`
+      M3-04).
+- [x] Hand-rolled, tested IANA timezone conversion
+      (`app/lib/datetime/zoned.ts`) so a day+time entered in a trip's
+      timezone round-trips correctly through `timestamptz`, without
+      adding a date library (`DECISIONS.md` M3-03).
+- [x] Trip overview page's itinerary placeholder replaced with a real
+      item-count summary and a link to the timeline.
+- [x] Found and fixed a Playwright environment collision — the default
+      port 3000 was silently reused from an unrelated local project,
+      failing every e2e test with sign-in timeouts; moved to a
+      dedicated port (`DECISIONS.md` M3-07).
+- [x] Unit tests for the day-grouping/overlap/day-summary helpers and
+      the timezone conversion; e2e tests for place CRUD, must-try
+      creation + place conversion, and itinerary add/overlap/move,
+      each cleaning up its own data.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (44 unit tests).
+- [x] `npm run test:e2e` passes on Chromium and WebKit/mobile viewport
+      (24 tests), against the real Supabase project, leaving no
+      orphaned test data behind.
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` shows no findings introduced by
+      this milestone (same two pre-existing findings as Milestone 2:
+      `rls_auto_enable()` and the project-level "leaked password
+      protection" setting).
+- [x] No fake functionality: no travel-time estimates (spec says only
+      show one if a real integration or user input backs it), no map
+      when no token is configured (a clear message instead), no
+      `booking_id` column on `itinerary_items` until Milestone 5
+      actually has bookings to link to.
+- [x] A destination/day can hold zero items (empty days render); an
+      item can have no day at all (Unscheduled bucket); overlap is
+      flagged but never blocks saving.
+
+### What was built
+
+- **Schema**: `app/features/shared/location-category.ts` (shared by
+  places + itinerary), `app/features/places/schema.ts`,
+  `app/features/itinerary/schema.ts`, `app/features/must-try/schema.ts`
+  — each with the same client-schema/server-payload-schema split
+  established in Milestone 2 (`DECISIONS.md` M2-03).
+- **Feature code**: `app/features/places/` (`PlaceForm`, `PlaceCard`),
+  `app/features/itinerary/` (`ItineraryItemForm`,
+  `itinerary-helpers.ts` — day grouping, overlap detection, day
+  summaries), `app/features/must-try/` (`MustTryForm`).
+- **Routes**: `app/routes/trips/itinerary*.tsx` (timeline, new, edit);
+  `app/routes/explore/*.tsx` (places list/new/view/edit, must-try
+  list/new/edit) — replacing the old flat `explore.tsx` placeholder.
+- **Maps**: `app/lib/maps/` (`MapView` abstraction, `MapboxMapView`
+  implementation, `types.ts`); `MAPBOX_PUBLIC_TOKEN` exposed via the
+  root loader alongside the Supabase env vars.
+- **Datetime**: `app/lib/datetime/zoned.ts` (`zonedTimeToUtc`,
+  `utcToZonedParts`).
+- **New UI**: `app/components/layout/ExploreTabs.tsx`.
+- **Dependencies added:** `mapbox-gl`.
+- **Migrations:** `places_itinerary_items_must_try_items`.
+- **Tests:** `tests/unit/itinerary-helpers.test.ts`,
+  `tests/unit/zoned.test.ts`, `tests/e2e/places.spec.ts`,
+  `tests/e2e/must-try.spec.ts`, `tests/e2e/itinerary.spec.ts`,
+  `tests/e2e/helpers.ts` (shared `signIn`, extracted out of three
+  near-identical copies).
+
+See `DECISIONS.md` M3-01 through M3-07 for the reasoning behind each
+schema, security, and environment decision.
+
+### Known follow-ups (not blockers)
+
+- Calendar view for the itinerary is explicitly optional in the spec
+  ("optional desktop enhancement") — not built this milestone.
+- No estimated travel time between itinerary items — spec says only to
+  show one backed by a real integration or user input, and neither
+  exists yet.
+- Must-try → itinerary "conversion" has no schema-level link back to
+  the must-try item it came from (see `DECISIONS.md` M3-04) — fine for
+  now, revisit if a future milestone needs that traceability.
+- Supabase's "leaked password protection" advisor finding (carried
+  over from Milestone 2) is still unaddressed — a project-level Auth
+  setting, not something this milestone's code touches.
+
+---
 
 ## Milestone 4 — Budget and expenses ⬜
 

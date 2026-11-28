@@ -1,19 +1,15 @@
 import { createClient } from "@supabase/supabase-js";
 import { expect, test } from "@playwright/test";
 
-import { E2E_USER } from "./global-setup";
-
-async function signIn(page: import("@playwright/test").Page) {
-  await page.goto("/auth/sign-in");
-  await page.getByLabel("Email").fill(E2E_USER.email);
-  await page.getByLabel("Password").fill(E2E_USER.password);
-  await page.getByRole("button", { name: "Sign in" }).click();
-  await expect(page.getByRole("heading", { name: "Welcome to Trailbook" })).toBeVisible();
-}
+import { signIn } from "./helpers";
 
 async function deleteTripByName(name: string) {
   const admin = createClient(process.env.SUPABASE_URL!, process.env.SUPABASE_SECRET_KEY!);
-  await admin.from("trips").delete().eq("name", name);
+  const { error } = await admin.from("trips").delete().eq("name", name);
+  // Surface cleanup failures instead of silently leaving orphaned test
+  // data — a missing service_role grant silently masked this before
+  // (see DECISIONS.md M2-06).
+  if (error) throw new Error(`Failed to clean up test trip "${name}": ${error.message}`);
 }
 
 test("create, edit, archive and restore a trip end to end", async ({ page }) => {
