@@ -1,10 +1,11 @@
 import {
   Archive,
   ArchiveRestore,
-  Backpack,
   Calendar,
+  CheckSquare,
   Clock,
   FileText,
+  Luggage,
   MapPin,
   Pencil,
   Ticket,
@@ -16,7 +17,8 @@ import { Badge } from "~/components/ui/Badge";
 import { Button } from "~/components/ui/Button";
 import { buttonClasses } from "~/components/ui/button-classes";
 import { Card } from "~/components/ui/Card";
-import { EmptyState } from "~/components/ui/EmptyState";
+import { summarizeChecklist } from "~/features/checklist/checklist-helpers";
+import { summarizePacking } from "~/features/packing/packing-helpers";
 import { formatTripDateRange, TRIP_STATUS_LABELS } from "~/features/trips/trip-status";
 import { requireSession } from "~/lib/supabase/session";
 import { cn } from "~/lib/utils/cn";
@@ -39,21 +41,28 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw new Response("Trip not found.", { status: 404 });
   }
 
-  const [{ count: itineraryCount }, { data: expenses }, { count: bookingCount }] =
-    await Promise.all([
-      supabase
-        .from("itinerary_items")
-        .select("id", { count: "exact", head: true })
-        .eq("trip_id", params.tripId!),
-      supabase
-        .from("expenses")
-        .select("amount, currency, status")
-        .eq("trip_id", params.tripId!),
-      supabase
-        .from("bookings")
-        .select("id", { count: "exact", head: true })
-        .eq("trip_id", params.tripId!),
-    ]);
+  const [
+    { count: itineraryCount },
+    { data: expenses },
+    { count: bookingCount },
+    { data: checklistItems },
+    { data: packingItems },
+  ] = await Promise.all([
+    supabase
+      .from("itinerary_items")
+      .select("id", { count: "exact", head: true })
+      .eq("trip_id", params.tripId!),
+    supabase
+      .from("expenses")
+      .select("amount, currency, status")
+      .eq("trip_id", params.tripId!),
+    supabase
+      .from("bookings")
+      .select("id", { count: "exact", head: true })
+      .eq("trip_id", params.tripId!),
+    supabase.from("checklist_items").select("status").eq("trip_id", params.tripId!),
+    supabase.from("packing_items").select("status").eq("trip_id", params.tripId!),
+  ]);
 
   const actualTotal = (expenses ?? [])
     .filter(
@@ -68,6 +77,8 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     itineraryCount: itineraryCount ?? 0,
     actualTotal,
     bookingCount: bookingCount ?? 0,
+    checklistSummary: summarizeChecklist(checklistItems ?? []),
+    packingSummary: summarizePacking(packingItems ?? []),
   };
 }
 
@@ -92,7 +103,14 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function TripOverview({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip, itineraryCount, actualTotal, bookingCount } = loaderData;
+  const {
+    trip,
+    itineraryCount,
+    actualTotal,
+    bookingCount,
+    checklistSummary,
+    packingSummary,
+  } = loaderData;
   const destinations = [...trip.trip_destinations].sort(
     (a, b) => a.sequence_order - b.sequence_order,
   );
@@ -254,11 +272,49 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
             </div>
           </Card>
 
-          <EmptyState
-            icon={Backpack}
-            title="Checklist and packing come in Milestone 6"
-            description="Preparation progress will show up here, based on real checklist data."
-          />
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-foreground mb-1 flex items-center gap-1.5 font-medium">
+                  <CheckSquare aria-hidden="true" className="size-4" />
+                  Checklist
+                </h2>
+                <p className="text-muted-foreground text-sm">
+                  {checklistSummary.totalCount === 0
+                    ? "No tasks yet."
+                    : `${checklistSummary.doneCount} of ${checklistSummary.totalCount} done (${checklistSummary.percentDone}%).`}
+                </p>
+              </div>
+              <Link
+                to={`/trips/${trip.id}/checklist`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                Open checklist
+              </Link>
+            </div>
+          </Card>
+
+          <Card>
+            <div className="flex items-center justify-between gap-3">
+              <div>
+                <h2 className="text-foreground mb-1 flex items-center gap-1.5 font-medium">
+                  <Luggage aria-hidden="true" className="size-4" />
+                  Packing list
+                </h2>
+                <p className="text-muted-foreground text-sm">
+                  {packingSummary.totalCount === 0
+                    ? "No items yet."
+                    : `${packingSummary.packedCount} of ${packingSummary.totalCount} packed (${packingSummary.percentPacked}%).`}
+                </p>
+              </div>
+              <Link
+                to={`/trips/${trip.id}/packing`}
+                className={buttonClasses("secondary", "sm")}
+              >
+                Open packing list
+              </Link>
+            </div>
+          </Card>
         </div>
 
         <div className="space-y-4">

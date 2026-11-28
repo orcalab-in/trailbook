@@ -3,15 +3,41 @@ import { data, redirect } from "react-router";
 import { BackLink } from "~/components/layout/BackLink";
 import { PageHeader } from "~/components/layout/PageHeader";
 import { TripForm } from "~/features/trips/TripForm";
-import { tripPayloadSchema } from "~/features/trips/schema";
+import { type TripFormValues, tripPayloadSchema } from "~/features/trips/schema";
 import { requireSession } from "~/lib/supabase/session";
 
 import type { Route } from "./+types/new";
 
 export const meta: Route.MetaFunction = () => [{ title: "New trip — Trailbook" }];
 
+export async function loader({ request }: Route.LoaderArgs) {
+  const { supabase } = await requireSession(request);
+  const url = new URL(request.url);
+  const fromBucketListId = url.searchParams.get("from_bucket_list");
+
+  let fromBucketList: {
+    name: string;
+    description: string | null;
+    destination: string | null;
+    country: string | null;
+  } | null = null;
+  if (fromBucketListId) {
+    const { data: item } = await supabase
+      .from("bucket_list_items")
+      .select("name, description, destination, country")
+      .eq("id", fromBucketListId)
+      .single();
+    fromBucketList = item ?? null;
+  }
+
+  return { fromBucketListId, fromBucketList };
+}
+
 export async function action({ request }: Route.ActionArgs) {
   const { supabase, headers, userId } = await requireSession(request);
+  const url = new URL(request.url);
+  const fromBucketListId = url.searchParams.get("from_bucket_list");
+
   const payload = await request.json();
   const parsed = tripPayloadSchema.safeParse(payload);
 
@@ -52,10 +78,35 @@ export async function action({ request }: Route.ActionArgs) {
     }
   }
 
+  if (fromBucketListId) {
+    await supabase
+      .from("bucket_list_items")
+      .update({ linked_trip_id: trip.id })
+      .eq("id", fromBucketListId);
+  }
+
   return redirect(`/trips/${trip.id}`, { headers });
 }
 
-export default function NewTrip({ actionData }: Route.ComponentProps) {
+export default function NewTrip({ loaderData, actionData }: Route.ComponentProps) {
+  const { fromBucketListId, fromBucketList } = loaderData;
+
+  const defaultValues: Partial<TripFormValues> = fromBucketList
+    ? {
+        name: fromBucketList.name,
+        description: fromBucketList.description ?? "",
+        destinations: fromBucketList.destination
+          ? [
+              {
+                name: fromBucketList.destination,
+                city: "",
+                country: fromBucketList.country ?? "",
+              },
+            ]
+          : [],
+      }
+    : {};
+
   return (
     <div>
       <BackLink to="/trips" label="Trips" />
@@ -63,7 +114,17 @@ export default function NewTrip({ actionData }: Route.ComponentProps) {
         title="New trip"
         description="Give it a name — everything else can wait."
       />
-      <TripForm submitLabel="Create trip" serverError={actionData?.error} />
+      <TripForm
+        submitLabel="Create trip"
+        serverError={actionData?.error}
+        defaultValues={defaultValues}
+      />
+      {fromBucketListId && !fromBucketList && (
+        <p className="text-muted-foreground mt-2 text-xs">
+          The bucket-list goal this was started from could not be found — continuing
+          without it.
+        </p>
+      )}
     </div>
   );
 }

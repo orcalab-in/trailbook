@@ -797,3 +797,126 @@ contradict later.
 Continues the pattern from M1-06/M2-06/M3-06/M4-05: both new tables
 grant `authenticated` and `service_role` in the same migration that
 creates them (`bookings_documents`).
+
+## M6-01: Checklist templates are curated, read-only seed data — not a user-editable table
+
+**Decision:** `checklist_templates` and `checklist_template_items` have
+only a `select ... to authenticated using (true)` RLS policy — no
+insert/update/delete policy at all, so the application itself can never
+write to them. The 9 templates and their 44–47 items are seeded
+directly in the migration (`checklist_packing_bucket_list`) via an
+`on conflict (key) do nothing` insert.
+
+**Why:** Section 7.12 says "Templates should create editable copies, not
+linked live tasks" when applied to a trip. That requirement is about
+the _copy_, not the template definition — there's no spec requirement
+that users can author their own templates, and building that would be
+a whole separate permissions model nobody asked for. Treating templates
+as curated reference data (like a seed catalogue) keeps "apply template"
+honest: it always inserts real, ordinary `checklist_items` rows the
+user owns and can edit freely, while the template itself stays fixed.
+
+## M6-02: `checklist_items.template_key` is plain text, never a foreign key
+
+**Decision:** `template_key` stores the template's `key` string (e.g.
+`"international_trip"`) with no foreign-key constraint to
+`checklist_templates.key`, and the app never dereferences it to look
+anything up.
+
+**Why:** Matches section 8's own naming choice (`template_key`, not
+`template_id`) and keeps it purely provenance metadata — "this task
+came from applying the international-trip template" — never a live
+link back to the template, which is the exact thing 7.12 says applying
+a template must _not_ create. See M6-01.
+
+## M6-03: `packing_items.gear_item_id` and `bucket_list_items.image_path` are deferred, not built
+
+**Decision:** `packing_items` has no `gear_item_id` column at all, even
+though section 8's literal schema sketch includes one, because
+`gear_items` is itself an explicitly-labeled Phase 2 table that doesn't
+exist yet — there's nothing to reference. `bucket_list_items.image_path`
+_is_ created (matching section 8), but ships with no upload UI this
+milestone.
+
+**Why:** Same reasoning as M2-04's `trips.cover_image_path` deferral —
+building a fake upload control, or a column that can never be populated
+because its target table doesn't exist, is exactly the no-fake-
+functionality violation the spec rules out. `gear_item_id` will be
+added in whichever milestone actually builds gear inventory, mirroring
+how `itinerary_items.booking_id`/`expenses.booking_id` were deferred
+until `bookings` existed (M3→M5). `trips.cover_image_path` and
+`must_try_items.image_path` were deliberately _not_ retrofitted with
+upload UI in this pass either, to avoid scope creep beyond "proceed for
+milestone 6" — still open follow-ups, not silently abandoned.
+
+## M6-04: Checklist/packing/bucket-list category and status domains are invented where the spec is silent
+
+**Decision:** Several enum-like columns have no spec-given vocabulary
+and use an invented one, enforced by a check constraint same as every
+other domain column in this schema:
+`checklist_items.status` (pending/in_progress/done/skipped),
+`packing_items.category` (clothing/toiletries/electronics/documents/
+health/gear/other), `packing_items.status` (not_packed/packed — only
+two states, deliberately checkbox-friendly),
+`bucket_list_items.category` (adventure/nature/culture/food_drink/
+sports/wildlife/landmark/festival/other), and
+`bucket_list_items.difficulty` (easy/moderate/challenging/extreme).
+By contrast, `checklist_items.category` ("Checklist groups") and
+`bucket_list_items.status` are taken verbatim from spec sections 7.12
+and 7.9, since those are enumerated there.
+
+**Why:** Same reasoning as M5-06's invented `payment_status` — where
+the spec lists a field but not its values, a small, reasonable,
+documented domain is better than leaving the column free-text (which
+would make grouping/filtering unreliable) or blocking on a vocabulary
+the spec simply never provides.
+
+## M6-05: Checklist/bucket-list priority reuses must-try's 1/2/3 convention
+
+**Decision:** `checklist_items.priority` and `bucket_list_items.priority`
+are both `smallint` 1/2/3, labeled via a shared `PRIORITY_LABELS`
+constant (`{"1":"High","2":"Medium","3":"Low"}`) — the exact scheme
+`must_try_items.priority` already established in Milestone 4
+(`app/features/must-try/MustTryForm.tsx`).
+
+**Why:** No reason to invent a second priority vocabulary for the same
+concept elsewhere in the same app. Reusing it keeps "priority" meaning
+one consistent thing across every feature that has it.
+
+## M6-06: Templates are scoped to checklists only — no packing templates
+
+**Decision:** Only `checklist_items` has a template system; there's no
+equivalent for `packing_items`.
+
+**Why:** `IMPLEMENTATION_PLAN.md`'s Milestone 6 bullet list says
+"Checklist templates" specifically, not "packing templates" — adding a
+second template system wasn't asked for and would double the surface
+area (two template tables, two apply-template flows) for a feature the
+plan never scoped in.
+
+## M6-07: "Apply template" lives on the trip's checklist page, not `/more/templates`
+
+**Decision:** The template-apply action (insert `checklist_template_items`
+as new `checklist_items` for one trip) is a form on
+`/trips/:tripId/checklist`. `/more/templates` stays a read-only preview
+of every template's items, grouped by category, with no mutation.
+
+**Why:** Applying a template only makes sense in the context of one
+trip. Putting the apply action on `/more/templates` would mean building
+a trip-picker UI there too, duplicating the trip context the checklist
+page already has for free.
+
+## M6-08: Converting or linking a bucket-list item to a trip reuses the must-try `?from_*` prefill pattern
+
+**Decision:** `/trips/new?from_bucket_list=<id>` prefills the trip's
+name/description/first destination from the bucket-list item and, on
+successful creation, sets `bucket_list_items.linked_trip_id` to the new
+trip — the same `?from_must_try=<id>` shape `itinerary-new.tsx` already
+uses to prefill an itinerary item from a must-try item. A bucket-list
+item can also be linked to an _existing_ trip via a plain select-and-
+submit form on its detail page, without going through trip creation.
+
+**Why:** Consistent prefill-via-query-param convention across the app,
+rather than inventing a second mechanism (e.g. a modal or a
+session-stored draft) for essentially the same "start B from A, carrying
+A's data forward" action.

@@ -589,11 +589,122 @@ expenses`) — not asked for by this milestone's scope or by the existing
 
 **Deliverable:** booking vault (spec section 7.10 / 7.15).
 
-## Milestone 6 — Checklist, bucket list and packing ⬜
+## Milestone 6 — Checklist, bucket list and packing ✅
 
-- Trip checklist and packing list CRUD.
-- Checklist templates (editable copies, never live-linked, per spec).
-- Global bucket list CRUD, filters, map view, trip linking.
+**Scope:** trip checklist and packing list CRUD, read-only seeded
+checklist templates that produce editable per-trip copies (never live-
+linked), and a global bucket list with CRUD, filters, map view, and
+trip linking/conversion.
+
+### Tasks
+
+- [x] `checklist_items`, `packing_items`, `bucket_list_items`,
+      `checklist_templates`, and `checklist_template_items` tables,
+      RLS, indexes, and grants (migration
+      `checklist_packing_bucket_list`), matching `PROJECT_SPEC.md`
+      section 8 almost exactly — `checklist_items.template_key` is
+      plain text, not a foreign key (`DECISIONS.md` M6-02);
+      `packing_items.gear_item_id` is omitted entirely and
+      `bucket_list_items.image_path` ships with no upload UI, both
+      deferred the same way `trips.cover_image_path` was in Milestone 2
+      (`DECISIONS.md` M6-03). Templates have no insert/update/delete
+      RLS policy at all — only the migration's own seed data can write
+      them (`DECISIONS.md` M6-01).
+- [x] 9 seeded checklist templates (international trip, solo travel,
+      adventure travel, skydiving, snowboarding, kitesurfing, hiking,
+      road trip, photography) with 44–47 real, activity-specific items
+      between them, inserted directly in the migration.
+- [x] Checklist page (`/trips/:tripId/checklist`) — grouped by category
+      with a per-group and overall done count, done/not-done toggle,
+      add/edit/delete, and an "Apply template" action that copies a
+      template's items into real, user-owned `checklist_items` rows
+      (`DECISIONS.md` M6-06, M6-07).
+- [x] Packing list page (`/trips/:tripId/packing`) — grouped by
+      category with a packed count, packed-toggle checkbox,
+      add/edit/delete.
+- [x] `/more/templates` rewritten into a read-only preview of every
+      template's items, grouped by category — no mutation happens here
+      (`DECISIONS.md` M6-07).
+- [x] Global bucket list (`/bucket-list`) — card/map view toggle,
+      filters by category/status/region, search by name; detail page
+      with convert-to-trip, link-to-existing-trip, mark-complete, and
+      edit/delete; `trips/new.tsx` gained `?from_bucket_list=<id>`
+      prefill support mirroring itinerary's `?from_must_try` pattern
+      (`DECISIONS.md` M6-08).
+- [x] Trip overview's Checklist/Packing cards now show real counts and
+      percent-done and link to the real pages (previously a "Milestone
+      6" placeholder note).
+- [x] Invented category/status/difficulty domains documented where the
+      spec doesn't enumerate one; checklist/bucket-list priority reuses
+      must-try's existing 1/2/3 scheme rather than inventing a second
+      one (`DECISIONS.md` M6-04, M6-05).
+- [x] Unit tests for the new `checklist-helpers.ts`/`packing-helpers.ts`
+      pure grouping/summary functions, and e2e tests covering checklist
+      (apply template, toggle, add/edit/delete), packing (add, toggle,
+      edit, delete), and bucket list (create, filter, map-view toggle,
+      mark complete, edit/delete, convert-to-trip/link-to-trip).
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (56 unit tests — 7 new, for
+      `checklist-helpers.ts` and `packing-helpers.ts`).
+- [x] `npm run test:e2e` passes on Chromium (18 tests — 4 new), against
+      the real Supabase project, leaving no orphaned test data behind.
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` shows no findings introduced by
+      this milestone (same pre-existing findings as Milestones 3–5).
+- [x] No fake functionality: templates are real seeded data with a
+      real apply action, not placeholder text; invented domains
+      (category/status/difficulty) are documented, not silently
+      guessed; `gear_item_id` and `bucket_list_items.image_path` are
+      left genuinely unwired rather than backed by fake UI.
+
+### What was built
+
+- **Schema**: `app/features/checklist/checklist-category.ts`
+  (categories, statuses, shared priority labels),
+  `app/features/checklist/schema.ts`; `app/features/packing/
+packing-category.ts`, `app/features/packing/schema.ts`;
+  `app/features/bucket-list/bucket-list-category.ts` (categories,
+  statuses, difficulties), `app/features/bucket-list/schema.ts`.
+- **Feature code**: `app/features/checklist/ChecklistItemForm.tsx`,
+  `checklist-helpers.ts` (grouping/summary, unit tested);
+  `app/features/packing/PackingItemForm.tsx`, `packing-helpers.ts`
+  (grouping/summary, unit tested); `app/features/bucket-list/
+BucketListForm.tsx`, `BucketListCard.tsx`.
+- **Routes**: `app/routes/trips/checklist.tsx`, `checklist-new.tsx`,
+  `checklist-edit.tsx`, `packing.tsx`, `packing-new.tsx`,
+  `packing-edit.tsx`; `app/routes/bucket-list/index.tsx`, `new.tsx`,
+  `item.tsx`, `edit.tsx` (replacing the old flat placeholder file);
+  `app/routes/more/templates.tsx` and `app/routes/trips/trip.tsx`
+  rewritten; `app/routes/trips/new.tsx` gained `from_bucket_list`
+  support.
+- **Migrations:** `checklist_packing_bucket_list`.
+- **Tests:** `tests/unit/checklist-helpers.test.ts`,
+  `tests/unit/packing-helpers.test.ts`, `tests/e2e/checklist.spec.ts`,
+  `tests/e2e/packing.spec.ts`, `tests/e2e/bucket-list.spec.ts`.
+
+See `DECISIONS.md` M6-01 through M6-08 for the reasoning behind each
+schema, scoping, and taxonomy decision.
+
+### Known follow-ups (not blockers)
+
+- `packing_items.gear_item_id` and `bucket_list_items.image_path` stay
+  unwired until `gear_items` (Phase 2) and a general image-upload
+  pattern exist, respectively (`DECISIONS.md` M6-03). `trips.cover_
+image_path` and `must_try_items.image_path`, deferred since Milestone
+  2, were likewise not retrofitted in this pass.
+- No packing-list templates — only checklists have them, per the plan
+  document's own wording (`DECISIONS.md` M6-06).
+- Bucket-list filters cover category/status/region/search; `best_season`
+  and `estimated_cost` aren't exposed as index-page filters yet, since
+  the former is free text and the latter would need a range control
+  the spec doesn't ask for explicitly.
+- Supabase's "leaked password protection" advisor finding (carried over
+  from Milestones 2–5) is still unaddressed — a project-level Auth
+  setting, not something this milestone's code touches.
 
 **Deliverable:** preparation and lifelong adventure tracking (spec
 section 7.9 / 7.12).

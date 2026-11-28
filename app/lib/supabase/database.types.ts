@@ -90,6 +90,98 @@ export type Database = {
           },
         ];
       };
+      bucket_list_items: {
+        Row: {
+          best_season: string | null;
+          category: string;
+          completed_at: string | null;
+          completion_notes: string | null;
+          country: string | null;
+          created_at: string;
+          description: string | null;
+          destination: string | null;
+          difficulty: string | null;
+          estimated_cost: number | null;
+          estimated_currency: string | null;
+          estimated_duration: string | null;
+          id: string;
+          image_path: string | null;
+          latitude: number | null;
+          linked_trip_id: string | null;
+          longitude: number | null;
+          name: string;
+          priority: number;
+          reference_urls: string[];
+          region: string | null;
+          status: string;
+          tags: string[];
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          best_season?: string | null;
+          category?: string;
+          completed_at?: string | null;
+          completion_notes?: string | null;
+          country?: string | null;
+          created_at?: string;
+          description?: string | null;
+          destination?: string | null;
+          difficulty?: string | null;
+          estimated_cost?: number | null;
+          estimated_currency?: string | null;
+          estimated_duration?: string | null;
+          id?: string;
+          image_path?: string | null;
+          latitude?: number | null;
+          linked_trip_id?: string | null;
+          longitude?: number | null;
+          name: string;
+          priority?: number;
+          reference_urls?: string[];
+          region?: string | null;
+          status?: string;
+          tags?: string[];
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          best_season?: string | null;
+          category?: string;
+          completed_at?: string | null;
+          completion_notes?: string | null;
+          country?: string | null;
+          created_at?: string;
+          description?: string | null;
+          destination?: string | null;
+          difficulty?: string | null;
+          estimated_cost?: number | null;
+          estimated_currency?: string | null;
+          estimated_duration?: string | null;
+          id?: string;
+          image_path?: string | null;
+          latitude?: number | null;
+          linked_trip_id?: string | null;
+          longitude?: number | null;
+          name?: string;
+          priority?: number;
+          reference_urls?: string[];
+          region?: string | null;
+          status?: string;
+          tags?: string[];
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "bucket_list_items_linked_trip_id_fkey";
+            columns: ["linked_trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       budget_allocations: {
         Row: {
           amount: number;
@@ -127,6 +219,147 @@ export type Database = {
             referencedColumns: ["id"];
           },
         ];
+      };
+      checklist_items: {
+        Row: {
+          category: string;
+          created_at: string;
+          description: string | null;
+          due_date: string | null;
+          id: string;
+          linked_booking_id: string | null;
+          linked_document_id: string | null;
+          notes: string | null;
+          priority: number;
+          sequence_order: number;
+          status: string;
+          template_key: string | null;
+          title: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          description?: string | null;
+          due_date?: string | null;
+          id?: string;
+          linked_booking_id?: string | null;
+          linked_document_id?: string | null;
+          notes?: string | null;
+          priority?: number;
+          sequence_order?: number;
+          status?: string;
+          template_key?: string | null;
+          title: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          description?: string | null;
+          due_date?: string | null;
+          id?: string;
+          linked_booking_id?: string | null;
+          linked_document_id?: string | null;
+          notes?: string | null;
+          priority?: number;
+          sequence_order?: number;
+          status?: string;
+          template_key?: string | null;
+          title?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "checklist_items_linked_booking_id_fkey";
+            columns: ["linked_booking_id"];
+            isOneToOne: false;
+            referencedRelation: "bookings";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "checklist_items_linked_document_id_fkey";
+            columns: ["linked_document_id"];
+            isOneToOne: false;
+            referencedRelation: "documents";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "checklist_items_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      checklist_template_items: {
+        Row: {
+          category: string;
+          created_at: string;
+          id: string;
+          priority: number;
+          sequence_order: number;
+          template_id: string;
+          title: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          priority?: number;
+          sequence_order?: number;
+          template_id: string;
+          title: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          priority?: number;
+          sequence_order?: number;
+          template_id?: string;
+          title?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "checklist_template_items_template_id_fkey";
+            columns: ["template_id"];
+            isOneToOne: false;
+            referencedRelation: "checklist_templates";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      checklist_templates: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          key: string;
+          name: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          key: string;
+          name: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          key?: string;
+          name?: string;
+        };
+        Relationships: [];
       };
       documents: {
         Row: {
@@ -441,6 +674,56 @@ export type Database = {
           },
           {
             foreignKeyName: "must_try_items_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      packing_items: {
+        Row: {
+          category: string;
+          created_at: string;
+          id: string;
+          name: string;
+          notes: string | null;
+          optional: boolean;
+          quantity: number;
+          status: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+          notes?: string | null;
+          optional?: boolean;
+          quantity?: number;
+          status?: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+          notes?: string | null;
+          optional?: boolean;
+          quantity?: number;
+          status?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "packing_items_trip_id_fkey";
             columns: ["trip_id"];
             isOneToOne: false;
             referencedRelation: "trips";

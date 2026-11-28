@@ -5,15 +5,17 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 5 (bookings and documents) complete. Sign in/up, a
-real Postgres schema with RLS, profile settings, the full trip
-lifecycle, a day-based itinerary, a global/trip-scoped places library
-with a real Mapbox map, a must-try list, budget tracking (per-trip
-allocations, multi-currency expenses, receipts via Supabase Storage,
-charts, CSV export), a booking vault (flights, stays, tickets — all
-with a chronological timeline) and a document vault (standalone,
-trip-scoped, or booking-scoped attachments) are all live against a
-real Supabase project. No checklist/packing UI yet.
+**Status:** Milestone 6 (checklist, bucket list and packing) complete.
+Sign in/up, a real Postgres schema with RLS, profile settings, the full
+trip lifecycle, a day-based itinerary, a global/trip-scoped places
+library with a real Mapbox map, a must-try list, budget tracking
+(per-trip allocations, multi-currency expenses, receipts via Supabase
+Storage, charts, CSV export), a booking vault (flights, stays, tickets
+— all with a chronological timeline), a document vault (standalone,
+trip-scoped, or booking-scoped attachments), a per-trip checklist and
+packing list (with seeded, read-only checklist templates), and a global
+bucket list (filters, map view, convert-to-trip/link-to-trip) are all
+live against a real Supabase project.
 
 ## Stack
 
@@ -122,12 +124,15 @@ app/
   routes/
     auth/                      # sign-up, sign-in, sign-out — outside the app shell
     app-layout.tsx               # session gate + AppShell for everything else
-    trips/                         # list, new, overview, edit, itinerary, budget, bookings, documents (M2–5)
+    trips/                         # list, new, overview, edit, itinerary, budget, bookings, documents, checklist, packing (M2–6)
     explore/                         # places + must-try CRUD (Milestone 3)
+    bucket-list/                       # index, new, item detail, edit (Milestone 6)
     more/settings.tsx                 # profile settings (reads/writes `profiles`)
+    more/templates.tsx                  # read-only checklist template preview (Milestone 6)
     ...                                  # one file per route; more/ is a nested layout
   features/
-    trips/, places/, itinerary/, must-try/, budget/, bookings/, documents/   # Zod schemas, forms, helpers
+    trips/, places/, itinerary/, must-try/, budget/, bookings/, documents/,
+    checklist/, packing/, bucket-list/   # Zod schemas, forms, helpers
     shared/location-category.ts                         # category domain shared by places/itinerary
   components/
     layout/                  # app shell, nav, header, theme toggle, AuthShell
