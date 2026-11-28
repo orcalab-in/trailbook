@@ -18,6 +18,7 @@ import { Card } from "~/components/ui/Card";
 import { EmptyState } from "~/components/ui/EmptyState";
 import { formatTripDateRange, TRIP_STATUS_LABELS } from "~/features/trips/trip-status";
 import { requireSession } from "~/lib/supabase/session";
+import { cn } from "~/lib/utils/cn";
 
 import type { Route } from "./+types/trip";
 
@@ -37,12 +38,26 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     throw new Response("Trip not found.", { status: 404 });
   }
 
-  const { count: itineraryCount } = await supabase
-    .from("itinerary_items")
-    .select("id", { count: "exact", head: true })
-    .eq("trip_id", params.tripId!);
+  const [{ count: itineraryCount }, { data: expenses }] = await Promise.all([
+    supabase
+      .from("itinerary_items")
+      .select("id", { count: "exact", head: true })
+      .eq("trip_id", params.tripId!),
+    supabase
+      .from("expenses")
+      .select("amount, currency, status")
+      .eq("trip_id", params.tripId!),
+  ]);
 
-  return { trip, itineraryCount: itineraryCount ?? 0 };
+  const actualTotal = (expenses ?? [])
+    .filter(
+      (e) =>
+        (e.status === "actual" || e.status === "reimbursable") &&
+        e.currency === trip.budget_currency,
+    )
+    .reduce((sum, e) => sum + Number(e.amount), 0);
+
+  return { trip, itineraryCount: itineraryCount ?? 0, actualTotal };
 }
 
 export async function action({ request, params }: Route.ActionArgs) {
@@ -66,7 +81,7 @@ export async function action({ request, params }: Route.ActionArgs) {
 }
 
 export default function TripOverview({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip, itineraryCount } = loaderData;
+  const { trip, itineraryCount, actualTotal } = loaderData;
   const destinations = [...trip.trip_destinations].sort(
     (a, b) => a.sequence_order - b.sequence_order,
   );
@@ -208,9 +223,17 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
             ) : (
               <p className="text-muted-foreground text-sm">No budget set.</p>
             )}
-            <p className="text-muted-foreground mt-1 text-xs">
-              Expense tracking arrives in Milestone 4.
-            </p>
+            {trip.budget_currency != null && (
+              <p className="text-muted-foreground mt-1 text-sm">
+                Spent so far: {trip.budget_currency} {actualTotal.toLocaleString()}
+              </p>
+            )}
+            <Link
+              to={`/trips/${trip.id}/budget`}
+              className={cn(buttonClasses("secondary", "sm"), "mt-3")}
+            >
+              Open budget
+            </Link>
           </Card>
         </div>
       </div>

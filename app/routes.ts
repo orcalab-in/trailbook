@@ -13,6 +13,17 @@ export default [
     route("trips/:tripId/itinerary", "./routes/trips/itinerary.tsx"),
     route("trips/:tripId/itinerary/new", "./routes/trips/itinerary-new.tsx"),
     route("trips/:tripId/itinerary/:itemId/edit", "./routes/trips/itinerary-edit.tsx"),
+    route("trips/:tripId/budget", "./routes/trips/budget.tsx"),
+    route("trips/:tripId/budget/export.csv", "./routes/trips/budget-export.tsx"),
+    route("trips/:tripId/budget/expenses/new", "./routes/trips/budget-expense-new.tsx"),
+    route(
+      "trips/:tripId/budget/expenses/:expenseId",
+      "./routes/trips/budget-expense.tsx",
+    ),
+    route(
+      "trips/:tripId/budget/expenses/:expenseId/edit",
+      "./routes/trips/budget-expense-edit.tsx",
+    ),
     route("explore", "./routes/explore/index.tsx"),
     route("explore/places/new", "./routes/explore/place-new.tsx"),
     route("explore/places/:placeId", "./routes/explore/place.tsx"),

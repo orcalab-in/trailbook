@@ -5,18 +5,20 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 `IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
 specific dependency versions and patterns were chosen.
 
-**Status:** Milestone 3 (itinerary and places) complete. Sign in/up, a
+**Status:** Milestone 4 (budget and expenses) complete. Sign in/up, a
 real Postgres schema with RLS, profile settings, the full trip
 lifecycle, a day-based itinerary, a global/trip-scoped places library
-with a real Mapbox map, and a must-try list are all live against a real
-Supabase project. No budget/booking/checklist UI yet.
+with a real Mapbox map, a must-try list, and budget tracking (per-trip
+allocations, multi-currency expenses, receipts via Supabase Storage,
+charts, CSV export) are all live against a real Supabase project. No
+booking/checklist UI yet.
 
 ## Stack
 
 React Router 7 (framework mode, SSR) · TypeScript · Tailwind CSS v4 ·
-Supabase (Postgres, Auth, `@supabase/ssr`) · Zod · React Hook Form ·
-Mapbox GL JS · Vite · Vitest + Testing Library · Playwright · ESLint +
-Prettier · lucide-react icons.
+Supabase (Postgres, Auth, `@supabase/ssr`, Storage) · Zod · React Hook
+Form · Mapbox GL JS · Recharts · Vite · Vitest + Testing Library ·
+Playwright · ESLint + Prettier · lucide-react icons.
 
 ## Requirements
 
@@ -118,13 +120,13 @@ app/
   routes/
     auth/                      # sign-up, sign-in, sign-out — outside the app shell
     app-layout.tsx               # session gate + AppShell for everything else
-    trips/                         # list, new, overview, edit, itinerary (Milestone 2–3)
+    trips/                         # list, new, overview, edit, itinerary, budget (M2–4)
     explore/                         # places + must-try CRUD (Milestone 3)
     more/settings.tsx                 # profile settings (reads/writes `profiles`)
     ...                                  # one file per route; more/ is a nested layout
   features/
-    trips/, places/, itinerary/, must-try/   # Zod schemas, forms, feature-local helpers
-    shared/location-category.ts                # category domain shared by places/itinerary
+    trips/, places/, itinerary/, must-try/, budget/   # Zod schemas, forms, helpers
+    shared/location-category.ts                         # category domain shared by places/itinerary
   components/
     layout/                  # app shell, nav, header, theme toggle, AuthShell
     ui/                        # Button, Card, EmptyState, Input, Label, Select, ...

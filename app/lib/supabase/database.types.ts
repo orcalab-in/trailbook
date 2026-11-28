@@ -13,6 +13,131 @@ export type Database = {
   };
   public: {
     Tables: {
+      budget_allocations: {
+        Row: {
+          amount: number;
+          category: string;
+          created_at: string;
+          id: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          amount: number;
+          category: string;
+          created_at?: string;
+          id?: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          amount?: number;
+          category?: string;
+          created_at?: string;
+          id?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "budget_allocations_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      expenses: {
+        Row: {
+          amount: number;
+          base_amount: number | null;
+          base_currency: string | null;
+          category: string;
+          created_at: string;
+          currency: string;
+          exchange_rate: number | null;
+          exchange_rate_date: string | null;
+          exchange_rate_source: string | null;
+          expense_at: string;
+          id: string;
+          merchant: string | null;
+          notes: string | null;
+          payment_method: string | null;
+          place_id: string | null;
+          receipt_path: string | null;
+          status: string;
+          title: string;
+          trip_id: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          amount: number;
+          base_amount?: number | null;
+          base_currency?: string | null;
+          category?: string;
+          created_at?: string;
+          currency: string;
+          exchange_rate?: number | null;
+          exchange_rate_date?: string | null;
+          exchange_rate_source?: string | null;
+          expense_at: string;
+          id?: string;
+          merchant?: string | null;
+          notes?: string | null;
+          payment_method?: string | null;
+          place_id?: string | null;
+          receipt_path?: string | null;
+          status?: string;
+          title: string;
+          trip_id: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          amount?: number;
+          base_amount?: number | null;
+          base_currency?: string | null;
+          category?: string;
+          created_at?: string;
+          currency?: string;
+          exchange_rate?: number | null;
+          exchange_rate_date?: string | null;
+          exchange_rate_source?: string | null;
+          expense_at?: string;
+          id?: string;
+          merchant?: string | null;
+          notes?: string | null;
+          payment_method?: string | null;
+          place_id?: string | null;
+          receipt_path?: string | null;
+          status?: string;
+          title?: string;
+          trip_id?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "expenses_place_id_fkey";
+            columns: ["place_id"];
+            isOneToOne: false;
+            referencedRelation: "places";
+            referencedColumns: ["id"];
+          },
+          {
+            foreignKeyName: "expenses_trip_id_fkey";
+            columns: ["trip_id"];
+            isOneToOne: false;
+            referencedRelation: "trips";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
       itinerary_items: {
         Row: {
           category: string;

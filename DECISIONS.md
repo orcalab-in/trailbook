@@ -572,3 +572,114 @@ unrelated Next.js dev server was bound to :3000, and every single e2e
 test (including previously-passing ones) failed with sign-in timeouts
 until the mismatch was found. A dedicated, less commonly used port
 makes that collision far less likely to recur silently.
+
+## M4-01: `budget_allocations` is a new table, not in `PROJECT_SPEC.md`'s schema sketch
+
+**Decision:** Added a `budget_allocations` table (one row per trip +
+category, a nonnegative `amount`, unique on `(trip_id, category)`)
+rather than a JSON column on `trips` or no table at all.
+
+**Why:** Section 7.11's prose asks for "optional category allocations"
+as part of a trip's budget, but section 8's schema list only shows
+`trips.budget_amount`/`budget_currency` — a single total, no
+per-category breakdown. A real table (rather than a JSON blob on
+`trips`) keeps allocations queryable the same way everything else is
+(RLS, indexes, a normal foreign key to `trips`), and a unique
+constraint on `(trip_id, category)` makes "one allocation per category
+per trip" a database guarantee rather than an application convention.
+Allocations share `expenses.category`'s domain (`app/features/budget/
+expense-category.ts`) so a category's planned amount and actual spend
+are directly comparable without remapping — same reasoning as
+`LOCATION_CATEGORIES` in M3-02.
+
+## M4-02: No currency conversion API — original and "home currency" amounts are both just user input
+
+**Decision:** `expenses.base_amount`/`base_currency`/`exchange_rate`/
+`exchange_rate_date`/`exchange_rate_source` are all optional,
+manually-entered fields. Nothing in the app calls an exchange-rate
+service or computes a conversion; summaries that would need one (the
+trip budget summary, the category breakdown, the cross-trip expenses
+page) keep amounts in each currency separate instead of combining
+them.
+
+**Why:** Section 7.11 is explicit: "Currency conversion API is
+optional. The app must work without one," and "clearly label estimates
+versus actual conversion." Calling a real conversion API would also be
+a new paid-tier-capable third-party dependency, the same class of
+decision as Mapbox in M3-05 — not something to add silently. Rather
+than fake a conversion (multiplying by a made-up or stale rate) or
+block the feature on a dependency decision, expenses simply keep what
+the user actually knows: the amount they paid, and optionally what
+that was worth in their own currency and at what rate, exactly as they
+enter it. `summarizeBudget`/`computeCategoryBreakdown` in
+`app/features/budget/budget-helpers.ts` only total amounts that already
+share the trip's budget currency; everything else is surfaced
+separately (`otherCurrencyTotals`) rather than silently dropped or
+wrongly combined.
+
+## M4-03: Expense date/time has no timezone — a literal UTC wall-clock instant, not zone-corrected
+
+**Decision:** `expenses.expense_at` is built from the form's separate
+`date` and `time` fields as `new Date(\`${date}T${time}:00Z\`)`— the
+entered wall-clock time, read as UTC — rather than reusing`app/lib/
+datetime/zoned.ts`'s IANA conversion from Milestone 3.
+
+**Why:** `itinerary_items` has its own `timezone` column because
+section 7.6 explicitly requires itinerary times to stay correct across
+timezones (a flight that departs at 14:00 local must stay 14:00 local
+no matter what zone it's viewed from). Section 7.11 makes no such
+requirement for expenses — an expense's "Date/time" field is about
+_when it happened_, not about display across zones, and `expenses` has
+no `timezone` column in section 8's schema. Adding one just to reuse
+`zoned.ts` would be solving a problem the spec doesn't have. The literal
+UTC interpretation is simpler, has no dependency on server locale, and
+is documented here precisely so it isn't mistaken for the itinerary's
+timezone-correct handling.
+
+## M4-04: Receipts live in a private Supabase Storage bucket, uploaded directly from the browser
+
+**Decision:** A `receipts` bucket (not public), with `storage.objects`
+RLS policies scoping access to `<uid>/...` object paths. `ReceiptUpload`
+(`app/features/budget/ReceiptUpload.tsx`) uploads, signs, and removes
+receipts directly from the browser via `useSupabaseBrowserClient()`
+(the same RLS-authenticated client already used for session handling),
+then calls `useRevalidator().revalidate()` to refresh the route's
+loader data — there's no server action in the loop for the file bytes
+themselves.
+
+**Why:** Section 7.11 asks for "receipt capture/upload." Routing the
+file through a React Router action would mean parsing multipart form
+data server-side just to re-upload the same bytes to Storage — Storage
+uploads are meant to go directly from an authenticated client, and RLS
+enforces the same ownership rule either way. A signed URL (60s TTL) is
+used to view a receipt rather than a public URL, since the bucket is
+private by design: an expense's receipt is only ever the owning user's
+business, never guessable from a public URL. `budget-expense.tsx`'s own
+delete action removes the Storage object when its expense is deleted,
+so a receipt is never orphaned by deleting the row around it.
+
+## M4-05: Grants on `budget_allocations`/`expenses` written into the migration, not retrofitted
+
+Continues the pattern from `DECISIONS.md` M1-06/M2-06/M3-06: both new
+tables grant `authenticated` and `service_role` in the same migration
+that creates them (`budget_allocations_expenses_receipts`), rather than
+discovering the gap later via a failing e2e cleanup script.
+
+## M4-06: Chart colors are new CSS tokens, kept separate from the semantic UI tokens
+
+**Decision:** Recharts' category-breakdown and daily-spend charts use
+new `--chart-allocated`/`--chart-actual`/`--chart-daily-spend` tokens
+(`app/app.css`), not the existing `--color-primary`/`--color-success`/
+`--color-warning`/`--color-danger` tokens.
+
+**Why:** The dataviz skill's rule is that status/semantic colors are
+reserved and never reused as "series N" — reusing `--color-primary` for
+a chart series would mean a future UI element that's _actually_ primary
+(a button, a link) and a chart series that merely _happens_ to be
+colored the same way become visually interchangeable, which is the
+exact confusion the rule exists to prevent. The two hues used (`#257de0`
+blue, `#f47230` orange, stepped for dark mode) are the first two slots
+of the skill's validated default 8-hue categorical palette — already
+proven as an adjacent pair (CVD ΔE 11.8 light / 10.1 dark, well above
+the ≥8 target) rather than picked by eye, and chosen as a placeholder
+since the app has no categorical palette of its own yet.

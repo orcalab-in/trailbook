@@ -389,17 +389,109 @@ schema, security, and environment decision.
 
 ---
 
-## Milestone 4 — Budget and expenses ⬜
+## Milestone 4 — Budget and expenses ✅
 
-- Budget categories and allocations.
-- Expense quick-add (optimized for phone), foreign currency support
-  (original amount/currency preserved separately from base-currency
-  amount, per spec section 7.11's currency rules).
-- Receipt upload via Supabase Storage.
-- Budget summaries and category breakdown charts (Recharts — first use).
-- CSV export of expenses.
+**Scope:** real financial tracking on top of two new tables — optional
+per-category budget allocations, and expenses with multi-currency
+support, receipts, and CSV export.
 
-**Deliverable:** reliable financial tracking (spec section 7.11).
+### Tasks
+
+- [x] `budget_allocations` and `expenses` tables, RLS, and indexes
+      (migration `budget_allocations_expenses_receipts`), with
+      `authenticated` and `service_role` granted up front
+      (`DECISIONS.md` M4-05) — plus a private `receipts` Storage bucket
+      and its own `storage.objects` RLS policies (`DECISIONS.md` M4-04).
+      `budget_allocations` is a table not in `PROJECT_SPEC.md`'s own
+      schema sketch but required by its prose (`DECISIONS.md` M4-01).
+- [x] Budget page (`/trips/:tripId/budget`) — budget/actual/planned/
+      remaining summary, a category allocations editor (all 11
+      categories in one form), a category breakdown chart and a daily
+      spending chart (Recharts, first use), and the expense list with
+      search/category/status filters.
+- [x] Expense quick-add and full edit (new/edit routes under
+      `/trips/:tripId/budget/expenses/`) — title, amount, currency,
+      category, date/time, merchant, payment method, status, notes,
+      optional linked place, and optional manually-entered
+      home-currency amount/rate/date/source; no live currency
+      conversion (`DECISIONS.md` M4-02).
+- [x] Receipt upload/view/remove on an expense's own page, straight
+      against Supabase Storage from the browser, with a signed URL for
+      viewing (`DECISIONS.md` M4-04).
+- [x] CSV export (`/trips/:tripId/budget/export.csv`) — a plain
+      resource route returning `text/csv`, no new dependency.
+- [x] Trip overview's Budget card now shows actual spend so far and
+      links to the real budget page (previously a "Milestone 4"
+      placeholder note); `/more/expenses` is a real cross-trip rollup,
+      kept per-currency rather than forcing a fabricated single total
+      (`DECISIONS.md` M4-02).
+- [x] Unit tests for the budget summary/category-breakdown/daily-spend
+      helpers; an e2e test covering allocation save + persistence,
+      expense add/list/delete, and the full receipt upload → view →
+      remove flow.
+- [x] Found and fixed a real test race: the allocations form's inputs
+      used `defaultValue`, which only applies on mount, so a value
+      the user just typed would look "saved" even if the save had
+      silently failed. Fixed by remounting each input (`key={...}`) on
+      its own server value, which also fixes the same staleness for a
+      real user, not just the test.
+
+### Acceptance criteria
+
+- [x] `npm run typecheck` / `npm run lint` / `npm run format:check`
+      pass.
+- [x] `npm run test` passes (49 unit tests).
+- [x] `npm run test:e2e` passes on Chromium and WebKit/mobile viewport
+      (26 tests, run twice to confirm the allocations-form race was
+      actually fixed and not just no longer reproducing by luck),
+      against the real Supabase project, leaving no orphaned test data
+      or Storage objects behind.
+- [x] `npm run build` succeeds.
+- [x] `get_advisors(type="security")` shows no findings introduced by
+      this milestone (same pre-existing findings as Milestone 3).
+- [x] No fake functionality: no currency conversion beyond what the
+      user types in themselves, clearly separated from the original
+      amount (`DECISIONS.md` M4-02); a budget page with no budget
+      currency set shows a prompt to set one rather than guessing.
+
+### What was built
+
+- **Schema**: `app/features/budget/expense-category.ts` (categories,
+  payment methods, statuses — shared by allocations and expenses),
+  `app/features/budget/schema.ts` (client/server schema pairs, same
+  split established in `DECISIONS.md` M2-03).
+- **Feature code**: `app/features/budget/` — `budget-helpers.ts`
+  (summary/category-breakdown/daily-spend, pure functions), `
+ExpenseForm.tsx`, `AllocationsForm.tsx`, `ReceiptUpload.tsx`,
+  `CategoryBreakdownChart.tsx`, `DailySpendChart.tsx`.
+- **Routes**: `app/routes/trips/budget.tsx`,
+  `budget-expense-new.tsx`, `budget-expense.tsx`,
+  `budget-expense-edit.tsx`, `budget-export.tsx`; `trips/trip.tsx` and
+  `more/expenses.tsx` updated.
+- **Design tokens**: `--chart-allocated`/`--chart-actual`/
+  `--chart-daily-spend` in `app/app.css` (`DECISIONS.md` M4-06).
+- **Dependencies added:** `recharts`.
+- **Migrations:** `budget_allocations_expenses_receipts`.
+- **Tests:** `tests/unit/budget-helpers.test.ts`,
+  `tests/e2e/budget.spec.ts`.
+
+See `DECISIONS.md` M4-01 through M4-06 for the reasoning behind each
+schema, currency-handling, Storage, and chart-color decision.
+
+### Known follow-ups (not blockers)
+
+- No currency conversion API, by design (spec allows this — see
+  `DECISIONS.md` M4-02). If a future milestone adds one, it needs the
+  same explicit-approval treatment Mapbox got in Milestone 3.
+- `expenses.expense_at` has no timezone handling, unlike
+  `itinerary_items` (`DECISIONS.md` M4-03) — fine given 7.11 doesn't
+  ask for it, but worth knowing if a future feature wants to correlate
+  expense times with itinerary times precisely.
+- Supabase's "leaked password protection" advisor finding (carried
+  over from Milestones 2–3) is still unaddressed — a project-level Auth
+  setting, not something this milestone's code touches.
+
+---
 
 ## Milestone 5 — Bookings and documents ⬜
 

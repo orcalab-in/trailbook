@@ -29,6 +29,17 @@
   --color-danger: oklch(0.55 0.19 25);
   --color-danger-foreground: oklch(0.99 0.002 90);
 
+  /* Chart series colors (Milestone 4, first Recharts use) — a validated
+   * categorical pair, kept separate from the semantic primary/success/
+   * warning/danger tokens above so those stay reserved for UI state and
+   * are never reused as "series N". Slot 1 (blue) and slot 2 (orange)
+   * are the first two steps of the dataviz skill's default 8-hue
+   * categorical palette, already validated together (adjacent CVD
+   * Delta E 11.8 light / 10.1 dark, well above the >=8 target). */
+  --chart-allocated: #257de0;
+  --chart-actual: #f47230;
+  --chart-daily-spend: #257de0;
+
   --radius-sm: 0.375rem;
   --radius-md: 0.625rem;
   --radius-lg: 1rem;
@@ -57,6 +68,10 @@
   --color-warning-foreground: oklch(0.18 0.02 70);
   --color-danger: oklch(0.68 0.18 25);
   --color-danger-foreground: oklch(0.15 0.02 25);
+
+  --chart-allocated: #338ced;
+  --chart-actual: #e76624;
+  --chart-daily-spend: #338ced;
 
   --shadow-card: 0 1px 2px oklch(0 0 0 / 0.3), 0 2px 8px oklch(0 0 0 / 0.3);
   --shadow-elevated: 0 4px 16px oklch(0 0 0 / 0.4), 0 16px 40px oklch(0 0 0 / 0.4);
