@@ -1249,3 +1249,87 @@ entry exists so the audit's finding doesn't get treated as still-open
 work in a future milestone. General lesson applied here: verify an
 agent's finding against the actual code before acting on it, same as
 any other claim.
+
+## M9-01: AI provider layer built on LangChain, typed against `BaseChatModel` — not `ChatAnthropic` directly
+
+**Decision:** `app/lib/ai/provider.ts`'s `getChatModel()` returns
+`BaseChatModel | null` (from `@langchain/core/language_models/chat_models`),
+constructing a `ChatAnthropic` instance internally but never exposing
+that concrete type to the rest of the AI layer. `chat.ts` and
+`tools.ts` only ever call methods `BaseChatModel` itself declares
+(`bindTools`, `invoke`), so adding a second provider later is a new
+branch inside `getChatModel()` keyed off which provider's key is
+configured, not a rewrite of the chat loop or tool definitions.
+Dependencies added: `langchain@1.6.8`, `@langchain/anthropic@1.6.6`
+(and the transitive `@langchain/core`, deduped to a single 1.5.1 via
+`npm ls`).
+
+**Why:** The user asked for Milestone 9 with an explicit requirement —
+"use generic ai interface because in future i may add more ai
+provider" — then, after being offered a plain-`fetch` adapter (this
+project's usual no-new-dependency default) or the official Anthropic
+SDK, asked "can we use langchai sdk?" and after a tradeoffs discussion
+gave the final call: "add langchai itself." The genuine abstraction
+boundary is `BaseChatModel`'s own class hierarchy, verified directly
+against the installed package's `.d.ts` (not invented): `bindTools` is
+declared as an optional method on the base class itself, not added by
+`ChatAnthropic`. `getChatModel()` also returns `null` rather than
+throwing when no key is configured, since spec section 11 requires the
+app to stay fully functional with AI unavailable — `isAiConfigured()`
+and the assistant route both branch on this rather than assuming a key
+is always present. Also found live, not in docs: `@langchain/anthropic`
+rejects a non-default `temperature` for `claude-sonnet-5-5` (throws
+`"temperature is not supported for ... when set to non-default
+values"`) — `getChatModel()` omits it and uses the model's own default.
+
+## M9-02: AI tools are RLS-scoped reads plus closure-captured drafts — "write" tools never write
+
+**Decision:** `buildAssistantTools(supabase, drafts)` in
+`app/lib/ai/tools.ts` takes the exact same per-request, RLS-bound
+`supabase` client every route already gets from `requireSession` —
+never an admin/service-role client — so every read tool
+(`list_trips`, `list_itinerary`, `list_places`, `list_expenses`,
+`list_bookings`, `list_checklist`, `list_bucket_list`) can only ever
+see rows RLS already lets that user see. The three `propose_*` tools
+(`propose_itinerary_items`, `propose_checklist_items`,
+`propose_budget_allocations`) never touch the database at all — they
+validate their own args, resolve the trip id to a name, and push a
+structured `AssistantDraft` onto a `drafts` array closed over for that
+one turn. `app/routes/more/assistant.tsx`'s `confirmDraft` is the only
+code path that writes, and only once the user clicks Confirm on the
+rendered draft card; it re-validates through the exact same zod
+schemas (`itineraryItemPayloadSchema`, `checklistItemPayloadSchema`,
+`allocationsPayloadSchema`) and insert/upsert logic every other
+feature route already uses, so a drafted item is held to the same
+rules as one entered by hand. A manual multi-turn tool-calling loop
+(`runAssistantTurn` in `chat.ts`, capped at `MAX_TOOL_ROUNDS = 6`) was
+used instead of LangChain's own `createAgent()` +
+`humanInTheLoopMiddleware`/LangGraph-checkpoint mechanism.
+
+**Why:** Spec section 9 requires "AI tools operate only on the
+authenticated user's records" and section 11 requires "any writes
+should be previewed, then confirmed by the user" — RLS-as-defense and
+draft-then-confirm satisfy both structurally (a prompt-injected or
+buggy tool call still can't see or write another user's rows, or write
+anything at all without a separate confirmed action), rather than
+relying on prompt wording alone. LangGraph's built-in interrupt
+mechanism was deliberately not used: it needs a checkpointer to persist
+state across the "model proposes → user confirms" boundary, which
+assumes a long-lived process — this app is a stateless per-request SSR
+server, so adding that would mean a much bigger scope increase
+(checkpoint storage, resuming a graph across unrelated requests) for a
+pattern the hand-rolled closure-array approach already gets for free
+within the request/response the draft card itself renders in.
+
+Found live, not caught by typecheck/lint/unit tests: `ai_usage_log`'s
+migration enabled RLS and wrote correct policies, but never `GRANT`ed
+`SELECT`/`INSERT` on the table to the `authenticated` role — a
+grant is separate from RLS and is not automatic for a table created
+outside the dashboard's table editor. The rate limiter's queries and
+the usage logger's insert were both silently failing (the insert's
+error was never checked), so every chat turn was invisibly
+un-rate-limited and unaudited until a real end-to-end UI test against
+the live Anthropic key surfaced it. Fixed with an explicit `grant
+select, insert on public.ai_usage_log to authenticated;` in the
+migration, and `logAiUsage` now logs (not silently discards) a failed
+insert.

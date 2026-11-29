@@ -1,4 +1,4 @@
-import { Download, Package, Receipt, Settings, type LucideIcon } from "lucide-react";
+import { Bot, Download, Package, Receipt, Settings, type LucideIcon } from "lucide-react";
 import { NotebookPen, ClipboardList } from "lucide-react";
 import { NavLink } from "react-router";
 
@@ -41,6 +41,13 @@ const moreLinks: MoreLink[] = [
     to: "/more/templates",
     description: "Reusable checklist templates by activity type.",
     icon: ClipboardList,
+  },
+  {
+    label: "Assistant",
+    to: "/more/assistant",
+    description:
+      "Ask about your trips — read-only insights, with any suggested changes previewed before they're added.",
+    icon: Bot,
   },
   {
     label: "Settings",

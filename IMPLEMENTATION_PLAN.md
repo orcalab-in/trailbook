@@ -948,8 +948,86 @@ gaps rather than redoing settled work.
   findings, expected on a low-traffic dev database (two are the
   brand-new indexes this milestone just added) — not a real issue.
 
-## Milestone 9 — AI assistant (after MVP) ⬜
+## Milestone 9 — AI assistant (after MVP) ✅
 
-- Provider-neutral server-side interface (`app/lib/ai/`), read-only
-  tools first, draft-and-confirm writes, usage limits, prompt-injection
-  safeguards (spec section 11).
+**Scope:** provider-neutral server-side interface (`app/lib/ai/`),
+read-only tools first, draft-and-confirm writes, usage limits,
+prompt-injection safeguards (`PROJECT_SPEC.md` §11). Built on LangChain
+(`langchain` + `@langchain/anthropic`) per explicit user instruction —
+see `DECISIONS.md` M9-01.
+
+### Tasks
+
+- [x] `app/lib/ai/provider.ts` — provider-neutral boundary.
+      `getChatModel(): BaseChatModel | null` and `isAiConfigured()`,
+      typed against LangChain's own `BaseChatModel`, not `ChatAnthropic`
+      — `DECISIONS.md` M9-01.
+- [x] `app/lib/ai/rate-limit.ts` — a fixed daily cap on chat turns
+      (`DAILY_CHAT_TURN_LIMIT = 40`) and the append-only
+      `ai_usage_log` audit table (migration
+      `20261129060314_ai_usage_log.sql`), satisfying spec section 9's
+      "rate limits for AI and costly operations" and "audit or log
+      critical AI actions without logging sensitive document
+      contents."
+- [x] `app/lib/ai/types.ts` — the `AssistantDraft` discriminated union
+      (itinerary items, checklist items, budget allocations) and
+      `AssistantTurnResult`.
+- [x] `app/lib/ai/tools.ts` — 7 read-only tools scoped through the
+      request's own RLS-bound `supabase` client, plus 3 `propose_*`
+      tools that stage a draft and never write — `DECISIONS.md` M9-02.
+- [x] `app/lib/ai/chat.ts` — `runAssistantTurn`: a manual multi-turn
+      tool-calling loop (capped at `MAX_TOOL_ROUNDS = 6`), a system
+      prompt with explicit prompt-injection and no-fabrication
+      safeguards (spec section 11) — `DECISIONS.md` M9-02.
+- [x] `app/routes/more/assistant.tsx` — the full route: loader
+      (configured flag + remaining daily quota), a chat action and a
+      separate confirm-draft action that re-validates through the same
+      zod schemas and insert/upsert logic every other feature route
+      uses, and the chat UI (message log, draft confirm/discard cards,
+      input) using `useFetcher` (first use of this hook in the
+      codebase — chat needs non-navigating action round trips).
+- [x] Linked from the More hub (`app/routes/more/index.tsx`) and
+      `app/routes.ts`.
+- [x] Unit tests: `tests/unit/ai-rate-limit.test.ts` (daily-limit
+      boundary logic against a fake Supabase chain),
+      `tests/unit/ai-chat.test.ts` (`stringifyContent`'s content-block
+      handling).
+- [x] E2E: `tests/e2e/assistant.spec.ts` — deterministic UI coverage
+      only (More hub link, route renders its configured/unconfigured
+      state). Deliberately does not drive a real chat turn, which would
+      call the live Anthropic API on every CI run across both browser
+      projects for real cost and non-deterministic output.
+- [x] Manual end-to-end verification against the real configured
+      `AI_PROVIDER_API_KEY`: a standalone script round-tripping
+      `ChatAnthropic` + `bindTools` directly (caught the key being
+      invalid at first, then a `temperature` incompatibility — both
+      fixed), then driving the actual route through a signed-in browser
+      session (multi-turn chat reading real trip/booking/bucket-list
+      data, a drafted checklist confirmed into real rows, verified
+      directly in the database). This surfaced and fixed a real bug —
+      `ai_usage_log` was missing its `GRANT` to `authenticated`, so
+      usage logging and rate-limiting were silently failing —
+      `DECISIONS.md` M9-02.
+- [x] Full verification pass (typecheck, lint, format, unit tests, full
+      e2e suite on both projects, build, security + performance
+      advisories) before marking this milestone complete.
+
+### Verification
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check` — clean.
+- `npm run test` — 73/73 unit tests pass (8 new for this milestone).
+- `npm run build` — succeeds; confirmed no AI SDK code, model names, or
+  the `AI_PROVIDER_API_KEY` env var leak into the client bundle
+  (`grep -rl` over `build/client/` found nothing) — LangChain and
+  `@langchain/anthropic` are reachable only from `loader`/`action`.
+- `npm run test:e2e` (chromium + mobile-safari) — the two new
+  deterministic specs in `assistant.spec.ts` pass on both projects. The
+  full-suite run also hit 2 unrelated pre-existing flaky failures
+  (`places.spec.ts`, `trips.spec.ts` on mobile-safari, both failing at
+  the shared `signIn` helper) — confirmed as flake, not a regression,
+  by re-running both in isolation, where they passed.
+- `get_advisors(type="security")` — same three pre-existing WARNs as
+  Milestone 8, nothing new from the `ai_usage_log` table or its RLS
+  policies.
+- `get_advisors(type="performance")` — pre-existing INFO-level "unused
+  index" notices only, expected on a low-traffic dev database.

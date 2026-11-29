@@ -54,6 +54,7 @@ export default [
       route("gear", "./routes/more/gear.tsx"),
       route("journal", "./routes/more/journal.tsx"),
       route("templates", "./routes/more/templates.tsx"),
+      route("assistant", "./routes/more/assistant.tsx"),
       route("settings", "./routes/more/settings.tsx"),
       route("export", "./routes/more/export.tsx"),
       route("backup.json", "./routes/more/backup.tsx"),

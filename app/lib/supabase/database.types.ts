@@ -13,6 +13,39 @@ export type Database = {
   };
   public: {
     Tables: {
+      ai_usage_log: {
+        Row: {
+          created_at: string;
+          id: string;
+          input_tokens: number | null;
+          kind: string;
+          output_tokens: number | null;
+          summary: string;
+          tool_name: string | null;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          id?: string;
+          input_tokens?: number | null;
+          kind: string;
+          output_tokens?: number | null;
+          summary: string;
+          tool_name?: string | null;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          id?: string;
+          input_tokens?: number | null;
+          kind?: string;
+          output_tokens?: number | null;
+          summary?: string;
+          tool_name?: string | null;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       bookings: {
         Row: {
           cancellation_deadline: string | null;

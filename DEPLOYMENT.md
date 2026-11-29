@@ -32,17 +32,20 @@ process all work the same way here:
 Copy the shape of `.env.example`. All of these must be set on the
 hosting platform (not committed anywhere):
 
-| Variable                   | Where it's used                          | Safe in the client bundle?                  |
-| -------------------------- | ---------------------------------------- | ------------------------------------------- |
-| `SUPABASE_URL`             | Supabase client (browser + server)       | Yes — by design (`DECISIONS.md` M0-12)      |
-| `SUPABASE_PUBLISHABLE_KEY` | Supabase client (browser + server)       | Yes                                         |
-| `SUPABASE_SECRET_KEY`      | Server-only Supabase admin operations    | **No — server-only, never expose this**     |
-| `MAPBOX_PUBLIC_TOKEN`      | Map rendering (`app/lib/maps/`)          | Yes — it's a Mapbox _public_ token          |
-| `AI_PROVIDER_API_KEY`      | Reserved for Milestone 9 (not built yet) | No — leave unset until that milestone ships |
+| Variable                   | Where it's used                                           | Safe in the client bundle?              |
+| -------------------------- | --------------------------------------------------------- | --------------------------------------- |
+| `SUPABASE_URL`             | Supabase client (browser + server)                        | Yes — by design (`DECISIONS.md` M0-12)  |
+| `SUPABASE_PUBLISHABLE_KEY` | Supabase client (browser + server)                        | Yes                                     |
+| `SUPABASE_SECRET_KEY`      | Server-only Supabase admin operations                     | **No — server-only, never expose this** |
+| `MAPBOX_PUBLIC_TOKEN`      | Map rendering (`app/lib/maps/`)                           | Yes — it's a Mapbox _public_ token      |
+| `AI_PROVIDER_API_KEY`      | AI assistant (`app/lib/ai/provider.ts`, an Anthropic key) | **No — server-only, never expose this** |
 
 The app degrades gracefully, not fake-functionally, if `MAPBOX_PUBLIC_TOKEN`
 is unset: map views show a real "not configured" message instead of a
-broken or fake map (`app/lib/maps/MapView.tsx`).
+broken or fake map (`app/lib/maps/MapView.tsx`). The same holds for
+`AI_PROVIDER_API_KEY`: unset, `/more/assistant` shows a real "isn't
+configured" message instead of a broken chat UI
+(`app/lib/ai/provider.ts`'s `isAiConfigured()`).
 
 ### Supabase project setup
 

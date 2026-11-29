@@ -6,7 +6,7 @@ desktop. See `PROJECT_SPEC.md` for the full product spec,
 specific dependency versions and patterns were chosen, and
 `DEPLOYMENT.md` for how to run this in production.
 
-**Status:** Milestone 8 (Polish) complete. Sign in/up, a real Postgres
+**Status:** Milestone 9 (AI assistant) complete. Sign in/up, a real Postgres
 schema with RLS, profile settings, the full trip lifecycle, a
 day-based itinerary, a global/trip-scoped places library with a real
 Mapbox map, a must-try list, budget tracking (per-trip allocations,
@@ -19,19 +19,24 @@ booking-scoped attachments), a per-trip checklist and packing list
 (installable manifest, a hand-written service worker, an offline view
 cache for the trip overview/itinerary/checklist/packing pages, and an
 offline mutation queue for checklist toggles and expense creation),
-and a polish pass (nested error boundaries, popover keyboard/focus
+a polish pass (nested error boundaries, popover keyboard/focus
 handling, WCAG-computed contrast fixes, per-trip and full-account
-JSON export/backup with a signed-link file list, and deployment docs)
-are all live against a real Supabase project.
+JSON export/backup with a signed-link file list, and deployment docs),
+and an AI trip-planning assistant (`/more/assistant` — read-only tools
+scoped to the signed-in user's own data, draft-and-confirm writes,
+daily usage limits, provider-neutral behind LangChain's `BaseChatModel`
+so a second provider can be added later) are all live against a real
+Supabase project.
 
 ## Stack
 
 React Router 7 (framework mode, SSR) · TypeScript · Tailwind CSS v4 ·
 Supabase (Postgres, Auth, `@supabase/ssr`, Storage) · Zod · React Hook
-Form · Mapbox GL JS · Recharts · Vite · Vitest + Testing Library ·
-Playwright · ESLint + Prettier · lucide-react icons. Offline support
-(service worker, IndexedDB) is hand-written against native browser
-APIs — no `vite-plugin-pwa`/Workbox or `idb` (see `DECISIONS.md`
+Form · Mapbox GL JS · Recharts · LangChain (`langchain` +
+`@langchain/anthropic`) · Vite · Vitest + Testing Library · Playwright ·
+ESLint + Prettier · lucide-react icons. Offline support (service
+worker, IndexedDB) is hand-written against native browser APIs — no
+`vite-plugin-pwa`/Workbox or `idb` (see `DECISIONS.md`
 M7-01).
 
 ## Requirements
