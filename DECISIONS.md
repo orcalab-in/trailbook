@@ -1333,3 +1333,50 @@ the live Anthropic key surfaced it. Fixed with an explicit `grant
 select, insert on public.ai_usage_log to authenticated;` in the
 migration, and `logAiUsage` now logs (not silently discards) a failed
 insert.
+
+## M9-03: User-owned packing templates — a distinct table from `checklist_templates`, not an extension of it
+
+**Decision:** New `packing_templates` / `packing_template_items` tables
+(migration `20261129070000_packing_templates.sql`), owned per-user with
+full `select`/`insert`/`update`/`delete` RLS policies keyed off
+`auth.uid()` — the opposite of `checklist_templates`' read-only, seeded,
+shared-reference-data design (M6-01). The `/more/templates` page (the
+existing read-only checklist template browser) was extended with a
+second "Packing templates" section rather than given its own separate
+hub entry — the user asked for the two merged into one landing page
+immediately after the initial build, since both are fundamentally
+"templates you can apply to a trip" and splitting them into two More-
+hub cards read as one more click than necessary. The create/edit/
+delete-item sub-pages still live under `/more/packing-templates/*`
+(only the list view moved); their back-links now point at
+`/more/templates`. `trips/:tripId/packing.tsx` gained an "Apply a
+template" form,
+mirroring the checklist page's `apply_template` intent exactly: it
+copies the chosen template's items into real `packing_items` rows for
+that trip (status defaults to `not_packed`), never a live link back to
+the template.
+
+**Why:** The user asked why they couldn't create their own packing
+checklist (they had a personal "Items to Bag" list they wanted to
+reuse every trip) — `PROJECT_SPEC.md`'s Phase 2 section already lists
+"Gear inventory and reusable packing templates" as planned-but-not-yet-
+built, and `/more/gear` was a labeled stub for exactly this reason
+(M6-06 explicitly scoped the Milestone 6 template system to checklists
+only). This isn't the same shape as the checklist template system:
+checklist templates are curated starter content meant to be identical
+for every user (M6-01's reasoning), while a packing list like "board
+pass soft copy, cash, slippers, towel…" is inherently personal — the
+whole point is that the user defines it, not that the app ships it.
+A separate table with full owner RLS is the correct shape for that,
+not a write policy bolted onto `checklist_templates`.
+
+Applied the lesson from M9-02 directly this time: verified the
+`authenticated` role's table grants on both new tables immediately
+after creating them (`information_schema.role_table_grants`), before
+writing any application code against them, and again after
+re-applying the migration through `apply_migration` — both tables.
+Also re-verified live through the real UI (not just build/typecheck/
+lint/unit tests): created a template, added an item, applied it to a
+real trip's packing list, and confirmed the resulting `packing_items`
+row directly in the database, matching the same end-to-end habit
+M9-02 established.

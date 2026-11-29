@@ -9,6 +9,7 @@ import { Button } from "~/components/ui/Button";
 import { buttonClasses } from "~/components/ui/button-classes";
 import { Card } from "~/components/ui/Card";
 import { EmptyState } from "~/components/ui/EmptyState";
+import { Select } from "~/components/ui/Select";
 
 import { PACKING_CATEGORY_LABELS } from "~/features/packing/packing-category";
 import {
@@ -42,11 +43,10 @@ export async function loader({ request, params }: Route.LoaderArgs) {
 
   if (tripError || !trip) throw new Response("Trip not found.", { status: 404 });
 
-  const { data: items, error } = await supabase
-    .from("packing_items")
-    .select("*")
-    .eq("trip_id", params.tripId)
-    .order("name");
+  const [{ data: items, error }, { data: templates }] = await Promise.all([
+    supabase.from("packing_items").select("*").eq("trip_id", params.tripId).order("name"),
+    supabase.from("packing_templates").select("id, name").order("name"),
+  ]);
 
   if (error) throw new Response("Could not load the packing list.", { status: 500 });
 
@@ -54,6 +54,7 @@ export async function loader({ request, params }: Route.LoaderArgs) {
     trip,
     groups: groupPackingByCategory(items ?? []),
     summary: summarizePacking(items ?? []),
+    templates: templates ?? [],
   };
 }
 
@@ -65,10 +66,38 @@ export async function clientLoader({ params, serverLoader }: Route.ClientLoaderA
   return loadWithOfflineFallback(viewCacheKeys.packing(params.tripId!), serverLoader);
 }
 
-export async function action({ request }: Route.ActionArgs) {
-  const { supabase, headers } = await requireSession(request);
+export async function action({ request, params }: Route.ActionArgs) {
+  const { supabase, headers, userId } = await requireSession(request);
   const formData = await request.formData();
   const intent = formData.get("intent");
+
+  if (intent === "apply_template") {
+    const templateId = formData.get("template_id");
+    if (typeof templateId !== "string" || templateId === "") {
+      return data({ error: "Pick a template first." }, { headers, status: 400 });
+    }
+
+    const { data: templateItems, error: itemsError } = await supabase
+      .from("packing_template_items")
+      .select("name, category, quantity, optional")
+      .eq("template_id", templateId)
+      .order("sequence_order");
+    if (itemsError) return data({ error: itemsError.message }, { headers, status: 400 });
+
+    const { error } = await supabase.from("packing_items").insert(
+      (templateItems ?? []).map((item) => ({
+        trip_id: params.tripId!,
+        user_id: userId!,
+        name: item.name,
+        category: item.category,
+        quantity: item.quantity,
+        optional: item.optional,
+      })),
+    );
+    if (error) return data({ error: error.message }, { headers, status: 400 });
+    return data(null, { headers });
+  }
+
   const itemId = formData.get("item_id");
 
   if (typeof itemId !== "string") {
@@ -98,7 +127,7 @@ export async function action({ request }: Route.ActionArgs) {
 }
 
 export default function Packing({ loaderData, actionData }: Route.ComponentProps) {
-  const { trip, groups, summary } = loaderData;
+  const { trip, groups, summary, templates } = loaderData;
   const { offline, cachedAt } = offlineInfo(loaderData);
 
   return (
@@ -126,11 +155,39 @@ export default function Packing({ loaderData, actionData }: Route.ComponentProps
         </p>
       )}
 
+      {templates.length > 0 && (
+        <Form method="post" className="mb-6 flex flex-wrap items-end gap-2">
+          <input type="hidden" name="intent" value="apply_template" />
+          <div className="min-w-48">
+            <label htmlFor="template_id" className="text-foreground text-sm font-medium">
+              Apply a template
+            </label>
+            <Select id="template_id" name="template_id" defaultValue="">
+              <option value="">Choose a template…</option>
+              {templates.map((t) => (
+                <option key={t.id} value={t.id}>
+                  {t.name}
+                </option>
+              ))}
+            </Select>
+          </div>
+          <Button type="submit" variant="secondary">
+            Apply
+          </Button>
+          <Link
+            to="/more/packing-templates"
+            className="text-muted-foreground hover:text-foreground self-center text-sm"
+          >
+            Manage templates
+          </Link>
+        </Form>
+      )}
+
       {groups.length === 0 ? (
         <EmptyState
           icon={Luggage}
           title="No packing items yet"
-          description="Add what you need to pack for this trip."
+          description="Add what you need to pack for this trip, or apply a template above."
         />
       ) : (
         <div className="space-y-6">

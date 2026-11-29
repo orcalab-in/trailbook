@@ -14,7 +14,8 @@ multi-currency expenses, receipts via Supabase Storage, charts, CSV
 export), a booking vault (flights, stays, tickets — all with a
 chronological timeline), a document vault (standalone, trip-scoped, or
 booking-scoped attachments), a per-trip checklist and packing list
-(with seeded, read-only checklist templates), a global bucket list
+(with seeded, read-only checklist templates, and the user's own fully
+editable, reusable packing templates), a global bucket list
 (filters, map view, convert-to-trip/link-to-trip), offline support
 (installable manifest, a hand-written service worker, an offline view
 cache for the trip overview/itinerary/checklist/packing pages, and an

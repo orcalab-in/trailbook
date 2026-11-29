@@ -54,6 +54,20 @@ export default [
       route("gear", "./routes/more/gear.tsx"),
       route("journal", "./routes/more/journal.tsx"),
       route("templates", "./routes/more/templates.tsx"),
+      route("packing-templates/new", "./routes/more/packing-template-new.tsx"),
+      route("packing-templates/:templateId", "./routes/more/packing-template.tsx"),
+      route(
+        "packing-templates/:templateId/edit",
+        "./routes/more/packing-template-edit.tsx",
+      ),
+      route(
+        "packing-templates/:templateId/items/new",
+        "./routes/more/packing-template-item-new.tsx",
+      ),
+      route(
+        "packing-templates/:templateId/items/:itemId/edit",
+        "./routes/more/packing-template-item-edit.tsx",
+      ),
       route("assistant", "./routes/more/assistant.tsx"),
       route("settings", "./routes/more/settings.tsx"),
       route("export", "./routes/more/export.tsx"),

@@ -1031,3 +1031,58 @@ see `DECISIONS.md` M9-01.
   policies.
 - `get_advisors(type="performance")` — pre-existing INFO-level "unused
   index" notices only, expected on a low-traffic dev database.
+
+## Post-milestone addition — user-owned packing templates ✅
+
+Not part of the original milestone numbering — added in response to
+the user asking why they couldn't save their own reusable packing
+checklist. `PROJECT_SPEC.md`'s Phase 2 section already lists "Gear
+inventory and reusable packing templates" as planned but unbuilt (the
+`/more/gear` page is still a labeled stub for the gear-inventory half
+of that). This closes the packing-templates half only; gear inventory
+remains deferred.
+
+### Tasks
+
+- [x] Migration `20261129070000_packing_templates.sql` —
+      `packing_templates` / `packing_template_items`, user-owned with
+      full CRUD RLS (the opposite of `checklist_templates`' read-only
+      seeded design) — `DECISIONS.md` M9-03.
+- [x] `app/features/packing-templates/` — form schemas and components
+      for a template (name/description) and its items (name, category,
+      quantity, optional).
+- [x] `/more/packing-templates` sub-pages: `/new`, `/:templateId`
+      (detail — add/edit/delete items), `/:templateId/edit`,
+      `/:templateId/items/new`, `/:templateId/items/:itemId/edit`. The
+      list view itself was later merged into `/more/templates` (see
+      below) rather than kept as its own standalone page.
+- [x] `trips/:tripId/packing.tsx` — "Apply a template" form, mirroring
+      the checklist page's `apply_template` intent: copies the chosen
+      template's items into real, independent `packing_items` rows for
+      that trip.
+- [x] Merged into the existing `/more/templates` page as a second
+      "Packing templates" section (with a single "+ New packing
+      template" action in the page header) rather than a separate More-
+      hub card — the user asked for the two combined right after the
+      initial build. Removed the standalone `/more/packing-templates`
+      list route and its hub entry; updated the "Templates" card's
+      description and the sub-pages' back-links accordingly.
+- [x] Verified grants on both new tables immediately via
+      `information_schema.role_table_grants`, applying the lesson from
+      `DECISIONS.md` M9-02's `ai_usage_log` bug before writing any
+      application code against them.
+- [x] Manually verified live through the real UI (not just
+      build/typecheck/lint/unit tests): created a template, added an
+      item, applied it to a real trip's packing list, and confirmed the
+      resulting `packing_items` row directly in the database. Test data
+      cleaned up afterward.
+
+### Verification
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check` — clean.
+- `npm run test` — 73/73 unit tests pass (unchanged; no new automated
+  tests added for this small addition, covered instead by the live
+  manual verification above).
+- `npm run build` — succeeds, same pre-existing chunk-size notice only.
+- `get_advisors(type="security")` — same three pre-existing WARNs,
+  nothing new from the new tables or their RLS policies.

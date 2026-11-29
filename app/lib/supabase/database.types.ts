@@ -764,6 +764,74 @@ export type Database = {
           },
         ];
       };
+      packing_template_items: {
+        Row: {
+          category: string;
+          created_at: string;
+          id: string;
+          name: string;
+          optional: boolean;
+          quantity: number;
+          sequence_order: number;
+          template_id: string;
+        };
+        Insert: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          name: string;
+          optional?: boolean;
+          quantity?: number;
+          sequence_order?: number;
+          template_id: string;
+        };
+        Update: {
+          category?: string;
+          created_at?: string;
+          id?: string;
+          name?: string;
+          optional?: boolean;
+          quantity?: number;
+          sequence_order?: number;
+          template_id?: string;
+        };
+        Relationships: [
+          {
+            foreignKeyName: "packing_template_items_template_id_fkey";
+            columns: ["template_id"];
+            isOneToOne: false;
+            referencedRelation: "packing_templates";
+            referencedColumns: ["id"];
+          },
+        ];
+      };
+      packing_templates: {
+        Row: {
+          created_at: string;
+          description: string | null;
+          id: string;
+          name: string;
+          updated_at: string;
+          user_id: string;
+        };
+        Insert: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          name: string;
+          updated_at?: string;
+          user_id: string;
+        };
+        Update: {
+          created_at?: string;
+          description?: string | null;
+          id?: string;
+          name?: string;
+          updated_at?: string;
+          user_id?: string;
+        };
+        Relationships: [];
+      };
       places: {
         Row: {
           address: string | null;

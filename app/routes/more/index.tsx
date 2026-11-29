@@ -27,7 +27,7 @@ const moreLinks: MoreLink[] = [
   {
     label: "Gear",
     to: "/more/gear",
-    description: "Gear inventory and reusable packing templates.",
+    description: "Gear inventory, linked to packing lists and trips.",
     icon: Package,
   },
   {
@@ -39,7 +39,7 @@ const moreLinks: MoreLink[] = [
   {
     label: "Templates",
     to: "/more/templates",
-    description: "Reusable checklist templates by activity type.",
+    description: "Reusable checklist templates, plus your own reusable packing lists.",
     icon: ClipboardList,
   },
   {
