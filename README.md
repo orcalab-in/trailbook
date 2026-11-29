@@ -2,11 +2,12 @@
 
 Personal adventure and travel OS — mobile-first PWA, responsive on
 desktop. See `PROJECT_SPEC.md` for the full product spec,
-`IMPLEMENTATION_PLAN.md` for milestone status, and `DECISIONS.md` for why
-specific dependency versions and patterns were chosen.
+`IMPLEMENTATION_PLAN.md` for milestone status, `DECISIONS.md` for why
+specific dependency versions and patterns were chosen, and
+`DEPLOYMENT.md` for how to run this in production.
 
-**Status:** Milestone 7 (PWA and offline) complete. Sign in/up, a real
-Postgres schema with RLS, profile settings, the full trip lifecycle, a
+**Status:** Milestone 8 (Polish) complete. Sign in/up, a real Postgres
+schema with RLS, profile settings, the full trip lifecycle, a
 day-based itinerary, a global/trip-scoped places library with a real
 Mapbox map, a must-try list, budget tracking (per-trip allocations,
 multi-currency expenses, receipts via Supabase Storage, charts, CSV
@@ -14,11 +15,14 @@ export), a booking vault (flights, stays, tickets — all with a
 chronological timeline), a document vault (standalone, trip-scoped, or
 booking-scoped attachments), a per-trip checklist and packing list
 (with seeded, read-only checklist templates), a global bucket list
-(filters, map view, convert-to-trip/link-to-trip), and offline support
+(filters, map view, convert-to-trip/link-to-trip), offline support
 (installable manifest, a hand-written service worker, an offline view
 cache for the trip overview/itinerary/checklist/packing pages, and an
-offline mutation queue for checklist toggles and expense creation) are
-all live against a real Supabase project.
+offline mutation queue for checklist toggles and expense creation),
+and a polish pass (nested error boundaries, popover keyboard/focus
+handling, WCAG-computed contrast fixes, per-trip and full-account
+JSON export/backup with a signed-link file list, and deployment docs)
+are all live against a real Supabase project.
 
 ## Stack
 

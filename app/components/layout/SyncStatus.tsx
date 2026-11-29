@@ -1,5 +1,5 @@
 import { CloudOff, RefreshCw, Wifi, WifiOff, X } from "lucide-react";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 
 import { Button } from "~/components/ui/Button";
 import { Card } from "~/components/ui/Card";
@@ -26,6 +26,39 @@ export function SyncStatus({ userId }: { userId: string }) {
   const [mutations, setMutations] = useState<QueuedMutation[]>([]);
   const [open, setOpen] = useState(false);
   const [syncing, setSyncing] = useState(false);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const panelRef = useRef<HTMLDivElement>(null);
+  const closeButtonRef = useRef<HTMLButtonElement>(null);
+
+  // Keyboard/click-outside dismissal and focus management for the
+  // popover — see DECISIONS.md M8-02. Escape and the Close button both
+  // return focus to the trigger (an intentional "I'm done" action);
+  // clicking outside just closes it and leaves focus wherever the click
+  // landed, matching standard non-modal popover behavior.
+  useEffect(() => {
+    if (!open) return;
+    closeButtonRef.current?.focus();
+
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.key !== "Escape") return;
+      setOpen(false);
+      triggerRef.current?.focus();
+    };
+    const handlePointerDown = (event: MouseEvent) => {
+      const target = event.target as Node;
+      if (panelRef.current?.contains(target) || triggerRef.current?.contains(target)) {
+        return;
+      }
+      setOpen(false);
+    };
+
+    document.addEventListener("keydown", handleKeyDown);
+    document.addEventListener("mousedown", handlePointerDown);
+    return () => {
+      document.removeEventListener("keydown", handleKeyDown);
+      document.removeEventListener("mousedown", handlePointerDown);
+    };
+  }, [open]);
 
   useEffect(() => {
     // eslint-disable-next-line react-hooks/set-state-in-effect
@@ -50,6 +83,7 @@ export function SyncStatus({ userId }: { userId: string }) {
   return (
     <div className="relative">
       <Button
+        ref={triggerRef}
         type="button"
         variant="ghost"
         size="sm"
@@ -73,15 +107,19 @@ export function SyncStatus({ userId }: { userId: string }) {
       </Button>
 
       {open && (
-        <Card className="absolute right-0 z-40 mt-2 w-80 space-y-3">
+        <Card ref={panelRef} className="absolute right-0 z-40 mt-2 w-80 space-y-3">
           <div className="flex items-center justify-between">
             <h2 className="text-foreground text-sm font-medium">Sync status</h2>
             <Button
+              ref={closeButtonRef}
               type="button"
               variant="ghost"
               size="icon"
               aria-label="Close"
-              onClick={() => setOpen(false)}
+              onClick={() => {
+                setOpen(false);
+                triggerRef.current?.focus();
+              }}
             >
               <X aria-hidden="true" className="size-4" />
             </Button>

@@ -1,11 +1,4 @@
-import {
-  isRouteErrorResponse,
-  Links,
-  Meta,
-  Outlet,
-  Scripts,
-  ScrollRestoration,
-} from "react-router";
+import { Links, Meta, Outlet, Scripts, ScrollRestoration } from "react-router";
 
 import { useEffect } from "react";
 
@@ -13,6 +6,7 @@ import type { Route } from "./+types/root";
 import "./app.css";
 import { registerServiceWorker } from "~/lib/offline/register-sw";
 import { themeInitScript } from "~/lib/theme";
+import { describeRouteError } from "~/lib/utils/error-boundary";
 
 export const links: Route.LinksFunction = () => [
   { rel: "icon", href: "/icons/icon.svg", type: "image/svg+xml" },
@@ -98,18 +92,7 @@ export default function App() {
 }
 
 export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
-  let title = "Something went wrong";
-  let message = "An unexpected error occurred. Please try again.";
-
-  if (isRouteErrorResponse(error)) {
-    title = error.status === 404 ? "Page not found" : `Error ${error.status}`;
-    message =
-      error.status === 404
-        ? "The page you're looking for doesn't exist."
-        : error.statusText || message;
-  } else if (import.meta.env.DEV && error instanceof Error) {
-    message = error.message;
-  }
+  const { title, message } = describeRouteError(error);
 
   return (
     <main className="bg-background flex min-h-screen flex-col items-center justify-center gap-2 p-6 text-center">

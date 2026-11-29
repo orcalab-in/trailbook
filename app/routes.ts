@@ -15,6 +15,8 @@ export default [
     route("trips/:tripId/itinerary/:itemId/edit", "./routes/trips/itinerary-edit.tsx"),
     route("trips/:tripId/budget", "./routes/trips/budget.tsx"),
     route("trips/:tripId/budget/export.csv", "./routes/trips/budget-export.tsx"),
+    route("trips/:tripId/export.json", "./routes/trips/export.tsx"),
+    route("trips/:tripId/export/files", "./routes/trips/export-files.tsx"),
     route("trips/:tripId/budget/expenses/new", "./routes/trips/budget-expense-new.tsx"),
     route(
       "trips/:tripId/budget/expenses/:expenseId",
@@ -54,6 +56,7 @@ export default [
       route("templates", "./routes/more/templates.tsx"),
       route("settings", "./routes/more/settings.tsx"),
       route("export", "./routes/more/export.tsx"),
+      route("backup.json", "./routes/more/backup.tsx"),
     ]),
   ]),
 ] satisfies RouteConfig;

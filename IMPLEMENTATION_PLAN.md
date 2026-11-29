@@ -829,11 +829,124 @@ tutorial's, and why that's a correctness fix rather than a limitation.
 
 **Deliverable:** useful travel companion without connectivity.
 
-## Milestone 8 — Polish ⬜
+## Milestone 8 — Polish ✅
 
-- Responsive refinement, accessibility pass (axe/manual), empty/error
-  states audit, performance pass, full E2E suite, export/backup
-  completion, deployment documentation.
+**Scope:** responsive refinement, an accessibility pass, an empty/error
+states audit, a performance pass, a fuller E2E suite, export/backup
+completion, and deployment documentation (`PROJECT_SPEC.md` §16).
+Started with a parallel read-only audit across all seven areas before
+any changes — see "What the audit found" below for what's already
+solid vs. what's a real gap, so this milestone only touches the real
+gaps rather than redoing settled work.
+
+### What the audit found (informs the task list below)
+
+- **Responsive**: already solid — `AppShell` composes a desktop
+  sidebar + mobile bottom nav correctly, no raw `<table>` overflow
+  risk, both chart components already use Recharts'
+  `ResponsiveContainer`. No structural work needed.
+- **Accessibility**: mostly solid — global `:focus-visible` ring, a
+  blanket `prefers-reduced-motion` rule, `role="alert"` on every
+  feature form's errors, descriptive `aria-label`s on icon-only
+  buttons. Real gaps: `SyncStatus`'s popover has no keyboard dismissal
+  or focus management; contrast of the oklch muted-foreground tokens
+  was eyeballed, not computed, at Milestone 0 and needs verifying.
+  Mapbox's canvas maps have no text alternative — this audit claim
+  turned out to be wrong on inspection; see `DECISIONS.md` M8-05.
+- **Empty/error states**: empty states are already complete (the
+  shared `EmptyState` component is used on every list-type page). Real
+  gap: only `root.tsx` has an `ErrorBoundary`; a thrown 404/500 from
+  any route under `app-layout.tsx` strands the user outside `AppShell`
+  (no sidebar/header) instead of showing the error inside the app
+  shell.
+- **Performance**: already solid — `mapbox-gl` is already
+  dynamically imported only when a map mounts, Recharts stays scoped
+  to the budget route's own chunk, no N+1 query patterns in loaders.
+  Real gap: `checklist_items.linked_booking_id` and
+  `linked_document_id` are foreign keys with no covering index
+  (`get_advisors(type="performance")`).
+- **Export/backup**: the real gap, and the biggest piece of this
+  milestone. CSV export of expenses already works
+  (`budget-export.tsx`); `more/export.tsx` — the dedicated page for
+  everything else spec section 12 asks for — is a literal stub
+  `EmptyState` saying "land in the MVP". Missing: JSON export of a
+  trip's core data, a full-account backup, and a way to download a
+  trip's attached files from one place.
+- **E2E coverage**: the standalone/trip-scoped document vault
+  (`trips/:tripId/documents`) has zero dedicated test coverage (only
+  exercised indirectly via booking attachments in `bookings.spec.ts`);
+  sign-up's happy path isn't driven through the UI anywhere (every
+  other spec signs in via a pre-seeded admin-created user). Both need
+  a spec; export/backup will need one once built.
+- **Deployment documentation**: doesn't exist yet — no `DEPLOYMENT.md`,
+  no deployment section in the README beyond env var notes.
+
+### Tasks
+
+- [x] Accessibility: `SyncStatus` popover gets Escape-to-close,
+      click-outside-to-close, and focus management (focus moves into
+      the panel on open, back to the trigger on close) — `DECISIONS.md`
+      M8-02.
+- [x] Accessibility: verify the oklch muted-foreground/border contrast
+      tokens against their paired surfaces with a real computed
+      contrast ratio (not eyeballing), fix any that fail WCAG AA —
+      `DECISIONS.md` M8-03 (border and light-mode success both needed
+      adjusting; muted-foreground already passed everywhere).
+- [x] Empty/error states: give routes under `app-layout.tsx` a nested
+      `ErrorBoundary` so a thrown 404/500 renders inside `AppShell`
+      instead of stranding the user outside the nav — `DECISIONS.md`
+      M8-01.
+- [x] Performance: migration adding indexes on
+      `checklist_items.linked_booking_id` and `linked_document_id`.
+- [x] Export/backup: per-trip JSON export of core trip data (trip,
+      destinations, itinerary, checklist, packing, bookings metadata,
+      expenses, linked bucket-list item) as a downloadable file,
+      mirroring `budget-export.tsx`'s loader-only-`Response` pattern —
+      `trips/:tripId/export.json`.
+- [x] Export/backup: a full-account backup — one JSON file bundling
+      every trip's core data — `more/backup.json`.
+- [x] Export/backup: a way to download a trip's attached files
+      (documents + expense receipts) from the export flow — a list of
+      direct signed-link downloads, not a zip archive (no new
+      dependency; `DECISIONS.md` M8-04) — `trips/:tripId/export/files`.
+- [x] Rebuild `more/export.tsx` as a real page wiring the above
+      together, plus linking to the existing per-trip CSV export.
+- [x] E2E: `tests/e2e/documents.spec.ts` for the standalone document
+      vault (upload, list, delete).
+- [x] E2E: a UI-driven sign-up happy-path test in `auth.spec.ts`
+      (accepts any of the three real outcomes — confirmed, "check your
+      email," or a shown rate-limit error — since the actual result
+      depends on this Supabase project's own settings and shared email
+      quota; what it must never do is crash).
+- [x] E2E: `tests/e2e/export.spec.ts` for the new export/backup flow.
+- [x] Deployment documentation: `DEPLOYMENT.md` covering the
+      recommended platform, required env vars, build/start commands,
+      and Supabase setup — documentation only, no actual deploy
+      performed.
+- [x] Full verification pass (typecheck, lint, format, unit tests, full
+      e2e suite on both projects, build, security + performance
+      advisories) before marking this milestone complete.
+
+### Verification
+
+- `npm run typecheck`, `npm run lint`, `npm run format:check` — clean.
+- `npm run test` — 65/65 unit tests pass.
+- `npm run build` — succeeds.
+- `npm run test:e2e` (chromium + mobile-safari) — 48/48 pass, including
+  the three new specs added this milestone (`documents.spec.ts`,
+  `export.spec.ts`, and the new sign-up test in `auth.spec.ts`).
+- `get_advisors(type="security")` — three pre-existing WARNs, none
+  introduced by this milestone: `rls_auto_enable()` is a
+  Supabase-platform-managed event-trigger function (confirmed via
+  `pg_proc` — it's not in this repo's migrations), which PostgREST
+  exposes as a nominally callable RPC despite `event_trigger`-returning
+  functions not being invocable outside an actual event-trigger
+  context; "leaked password protection disabled" is an Auth dashboard
+  setting, not something a migration can fix. Neither is this
+  milestone's to resolve, but both are worth the user's attention.
+- `get_advisors(type="performance")` — 8 INFO-level "unused index"
+  findings, expected on a low-traffic dev database (two are the
+  brand-new indexes this milestone just added) — not a real issue.
 
 ## Milestone 9 — AI assistant (after MVP) ⬜
 

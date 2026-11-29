@@ -1096,6 +1096,7 @@ functionality the project avoids — left as a follow-up for whenever
 the icon artwork itself gets padding added.
 
 ## M7-09: `root.tsx` and `app-layout.tsx` each needed their own offline
+
 handling, separate from the four view-cached routes
 
 **Decision:** `root.tsx` gets `export function shouldRevalidate() {
@@ -1107,9 +1108,9 @@ key rather than a per-trip one.
 
 **Why:** Every route in the app sits under both of these. Neither had
 a `clientLoader`, so React Router's default revalidation re-ran both
-loaders' underlying fetch on *every* client-side navigation — and with
+loaders' underlying fetch on _every_ client-side navigation — and with
 no `clientLoader` to catch a failure, offline turned that into an
-uncaught loader error on *any* navigation anywhere in the app,
+uncaught loader error on _any_ navigation anywhere in the app,
 regardless of whether the destination route's own `clientLoader`
 handled things fine. This surfaced as the itinerary offline e2e test
 hitting the root `ErrorBoundary` ("Something went wrong") the moment
@@ -1126,3 +1127,125 @@ workaround. `app-layout.tsx`'s loader resolves the session's
 `user_id` from the server ([[M7-03]]), which is a real network call,
 so it gets the same cache-and-fall-back treatment as the view-cached
 routes instead.
+
+## M8-01: `app-layout.tsx` gets its own `ErrorBoundary` so a thrown 404/500 stays inside `AppShell`
+
+**Decision:** `app-layout.tsx` exports an `ErrorBoundary` that reads
+its own loaderData via `useRouteLoaderData<typeof loader>("routes/app-
+layout")` and, if present, renders the error message inside `AppShell`
+(sidebar/header intact) instead of falling through to root's bare
+boundary. The title/message logic itself moved into a shared
+`describeRouteError()` helper (`app/lib/utils/error-boundary.ts`) so
+root's boundary and this one can never read a thrown error
+differently. If this route's own loader is what failed (not a child
+route), there's no `userId` to build a shell around, so it falls back
+to the same bare message root uses — that case is rare (`requireSession`
+redirects rather than throwing for the common "not signed in" case).
+
+**Why:** Found during the Milestone 8 audit — every route sits under
+`app-layout.tsx`, and before this only `root.tsx` had an
+`ErrorBoundary`. A 404 for a trip/item that doesn't exist or isn't the
+signed-in user's (very routine — stale links, direct URL edits) threw
+all the way to root's boundary, which renders a bare `<main>` outside
+`AppShell`. A user hitting that lost the sidebar/header entirely and
+had no way back except the browser's own back button.
+
+## M8-02: `SyncStatus`'s popover gets explicit keyboard dismissal and focus management
+
+**Decision:** `SyncStatus.tsx`'s popover now closes on Escape and on a
+click outside it (checked against both the panel and the trigger
+button via refs, not just the panel, so clicking the trigger itself
+doesn't double-toggle), moves focus to the panel's Close button when
+it opens, and returns focus to the trigger button when closed via
+Escape or that Close button. Closing by clicking outside leaves focus
+wherever that click landed, rather than forcing it back to the
+trigger — only the two _intentional_ "I'm done" actions (Escape,
+Close) return focus there.
+
+**Why:** Found during the Milestone 8 accessibility audit: this is the
+only `aria-expanded` popover in the app, so there was no existing
+convention to match, and it had none of this — a keyboard user could
+open it but had no way to close it without tabbing away and losing
+their place. `Card` (`app/components/ui/Card.tsx`) picked up
+`forwardRef` as part of this fix, a backward-compatible addition
+(existing usages are unaffected) needed so the popover's own container
+could be checked by the click-outside handler.
+
+## M8-03: Two design tokens were computed, not eyeballed, against WCAG AA — `border` and `success` both needed adjusting
+
+**Decision:** Wrote a throwaway oklch→linear-sRGB→WCAG-contrast-ratio
+script (not committed — the formula is standard, documented inline
+where it was used) and ran it against every foreground/background
+pairing in `app/app.css`'s design tokens, in both themes. Two failed:
+`--color-border` on `surface`/`background` (~1.3–1.5:1 in both themes,
+needs 3:1 for UI component boundaries per WCAG 1.4.11 — `Input` and
+other bordered elements share their background with the surrounding
+surface, so the border is often the only boundary cue) and light
+mode's `--color-success-foreground` on `--color-success` (4.45:1,
+just under the 4.5:1 text floor). Both tokens were nudged (lightness
+only, same chroma/hue) until the computed ratio cleared the threshold
+with margin; every other pairing already passed and was left alone —
+in particular `--color-muted-foreground`, which the audit had flagged
+as worth checking, passed everywhere (6.15–6.65:1) once actually
+computed instead of eyeballed.
+
+**Why:** The Milestone 8 accessibility audit flagged contrast as
+"eyeballed at Milestone 0, not computed" and specifically worried
+about `muted-foreground`; computing it properly turned up a different,
+real pair of failures the audit hadn't named. Asked the user directly
+before changing `--color-border`, since clearing 3:1 there necessarily
+makes every bordered element in the app (inputs, cards, buttons)
+visibly more prominent than the original subtle-hairline look — a
+real design tradeoff, not a bug-fix-sized change, and the user
+confirmed darkening it was the right call over documenting the gap and
+leaving it.
+
+## M8-04: Export/backup is a JSON data export + a flat list of signed file links — no zip archive, no new dependency
+
+**Decision:** `trips/:tripId/export.json` returns one trip's core data
+(trip, destinations, itinerary, bookings, documents' metadata,
+checklist, packing, budget allocations, expenses, must-try items,
+linked bucket-list items) as a downloadable JSON file
+(`app/features/export/export-helpers.ts`'s `buildTripExport`, which
+both this route and the full backup share). `more/backup.json` bundles
+every trip the same way into one file — the "user-friendly backup
+process" spec section 12 asks for. "Download attached files" is a
+separate per-trip page (`trips/:tripId/export/files`) listing each
+document and expense receipt as its own 5-minute signed-link `<a
+download>`, generated server-side with the same
+`supabase.storage.from(...).createSignedUrl()` call `DocumentUpload`/
+`ReceiptUpload` already use client-side at a shorter 60s — not bundled
+into a zip archive.
+
+**Why:** A zip archive would need either a new dependency (there's no
+zip-writing capability in Node's built-ins beyond raw deflate, which
+isn't a valid zip container on its own) or hand-rolling the zip
+container format, for a feature spec section 12 describes as "download
+attached files," not "download a single archive." A flat list of
+direct links satisfies that plainly, matches this project's existing
+precedent of avoiding new dependencies where a simpler native approach
+works (`DECISIONS.md` M7-01), and reuses a signing mechanism that
+already exists rather than introducing a second one.
+
+Document/receipt storage paths are deliberately left out of the JSON
+export itself (`buildTripExport` selects named columns, not `select
+("*")`, for `documents` and `expenses`) — they're internal Storage
+keys with no independent meaning outside a signed URL, so they're
+surfaced only through the files list above, not embedded in exported
+data.
+
+## M8-05: no Mapbox accessibility fix made — the audit's claim didn't hold up
+
+**Decision:** Left `MapboxMapView.tsx` as-is. No change made.
+
+**Why:** The Milestone 8 accessibility audit flagged Mapbox's canvas
+map as having "no `aria-label`, only one `aria-hidden` icon" — reading
+the component directly showed that's wrong: its container already has
+`role="application"` and `aria-label="Map of saved places"`. Separately,
+every page that renders a map (`explore`, `bucket-list`) already has a
+list/map view toggle, so the same data is always also available as
+accessible text regardless. No fix was needed on either count; this
+entry exists so the audit's finding doesn't get treated as still-open
+work in a future milestone. General lesson applied here: verify an
+agent's finding against the actual code before acting on it, same as
+any other claim.

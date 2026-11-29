@@ -1,15 +1,19 @@
-import type { HTMLAttributes } from "react";
+import { type HTMLAttributes, forwardRef } from "react";
 
 import { cn } from "~/lib/utils/cn";
 
-export function Card({ className, ...props }: HTMLAttributes<HTMLDivElement>) {
-  return (
-    <div
-      className={cn(
-        "border-border bg-surface shadow-card rounded-lg border p-4",
-        className,
-      )}
-      {...props}
-    />
-  );
-}
+export const Card = forwardRef<HTMLDivElement, HTMLAttributes<HTMLDivElement>>(
+  ({ className, ...props }, ref) => {
+    return (
+      <div
+        ref={ref}
+        className={cn(
+          "border-border bg-surface shadow-card rounded-lg border p-4",
+          className,
+        )}
+        {...props}
+      />
+    );
+  },
+);
+Card.displayName = "Card";

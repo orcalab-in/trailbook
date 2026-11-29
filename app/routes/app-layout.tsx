@@ -1,8 +1,9 @@
-import { Outlet } from "react-router";
+import { Outlet, useRouteLoaderData } from "react-router";
 
 import { AppShell } from "~/components/layout/AppShell";
 import { loadWithOfflineFallback, viewCacheKeys } from "~/lib/offline/view-cache";
 import { requireSession } from "~/lib/supabase/session";
+import { describeRouteError } from "~/lib/utils/error-boundary";
 
 import type { Route } from "./+types/app-layout";
 
@@ -34,4 +35,30 @@ export default function AppLayout({ loaderData }: Route.ComponentProps) {
       <Outlet />
     </AppShell>
   );
+}
+
+/** Without this, any 404/500 thrown by a route nested under this layout
+ * (e.g. a trip that doesn't exist or isn't the signed-in user's) bubbled
+ * all the way to root's own ErrorBoundary, which renders outside
+ * AppShell — stranding the user without the sidebar/header nav they'd
+ * need to get back. `useRouteLoaderData` reads this route's own
+ * loaderData if it's still around (the common case: a *child* route
+ * threw, not this one), so the error still renders inside AppShell. If
+ * this route's own loader is what failed, there's no `userId` to build
+ * a shell around, so it falls back to the same bare message root uses.
+ * See DECISIONS.md M8-01. */
+export function ErrorBoundary({ error }: Route.ErrorBoundaryProps) {
+  const layoutData = useRouteLoaderData<typeof loader>("routes/app-layout");
+  const { title, message } = describeRouteError(error);
+
+  const content = (
+    <div className="flex min-h-[60vh] flex-col items-center justify-center gap-2 p-6 text-center">
+      <h1 className="text-foreground text-xl font-semibold">{title}</h1>
+      <p className="text-muted-foreground text-sm">{message}</p>
+    </div>
+  );
+
+  if (!layoutData) return content;
+
+  return <AppShell userId={layoutData.userId}>{content}</AppShell>;
 }
