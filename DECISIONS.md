@@ -1380,3 +1380,43 @@ lint/unit tests): created a template, added an item, applied it to a
 real trip's packing list, and confirmed the resulting `packing_items`
 row directly in the database, matching the same end-to-end habit
 M9-02 established.
+
+## M9-04: Trips gained a permanent, cascading "Delete" alongside archive — no schema change needed
+
+**Decision:** Added a `Delete` button to `trips/:tripId` (danger-
+variant, `confirm()`-gated, same pattern as the booking/place/expense
+delete buttons already in the app) that permanently deletes a trip and
+everything under it. No migration was needed: `trips` already had a
+`trips_delete_own` RLS policy and an `authenticated` grant for DELETE
+from Milestone 1 (`20261127182625_profiles_trips_trip_destinations.sql`),
+and every trip-scoped table already declares `on delete cascade` back
+to `trips` (destinations, itinerary, bookings, budget
+allocations/expenses, documents, checklist, packing, places/must-try).
+`bucket_list.linked_trip_id` is the one exception, by original design —
+`on delete set null`, so a bucket-list item survives its linked trip's
+deletion and just unlinks.
+
+The action deletes Storage objects before deleting the row: it reads
+`documents.storage_path` and `expenses.receipt_path` for the trip,
+removes them from the `documents`/`receipts` buckets, then deletes the
+trip (cascading the rest at the DB level) — the same "remove Storage
+objects first, since a cascade never touches them" pattern already
+used by `booking.tsx`'s own delete action and `budget-expense.tsx`'s
+receipt removal.
+
+**Why:** The user asked why trips could only be archived, not deleted
+(M2-01 made archive-only intentional at the time) and then asked for
+real delete support too. Both now coexist: archive for "I don't want to
+see this trip in my active list but might still want it," delete for
+"get rid of it entirely." Checked the whole schema for cascade/grant
+gaps before writing any route code, rather than assuming — this is the
+right order after the M9-02 `ai_usage_log` lesson, even though here it
+turned up nothing missing.
+
+Verified live, not just by reading the migrations: inserted fake
+`documents`/`expenses` rows (with storage paths that don't correspond
+to real files) scoped to a throwaway test trip, deleted the trip
+through the real UI, and confirmed via SQL that the trip and both
+child rows were gone and the action didn't error on the
+nonexistent Storage objects (`storage.remove()` on a missing path is a
+no-op, not a thrown error).

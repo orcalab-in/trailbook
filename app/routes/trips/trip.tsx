@@ -9,8 +9,9 @@ import {
   MapPin,
   Pencil,
   Ticket,
+  Trash2,
 } from "lucide-react";
-import { Form, Link, data } from "react-router";
+import { Form, Link, data, redirect } from "react-router";
 
 import { BackLink } from "~/components/layout/BackLink";
 import { OfflineBanner } from "~/components/layout/OfflineBanner";
@@ -105,6 +106,37 @@ export async function action({ request, params }: Route.ActionArgs) {
   const formData = await request.formData();
   const intent = formData.get("intent");
 
+  if (intent === "delete") {
+    // Deleting the trip row cascades to every trip-scoped table (FK on
+    // delete cascade), but that never touches Storage — remove the
+    // objects first so deleting a trip never orphans a file.
+    const [{ data: documents }, { data: expenses }] = await Promise.all([
+      supabase.from("documents").select("storage_path").eq("trip_id", params.tripId!),
+      supabase
+        .from("expenses")
+        .select("receipt_path")
+        .eq("trip_id", params.tripId!)
+        .not("receipt_path", "is", null),
+    ]);
+
+    const receiptPaths = (expenses ?? [])
+      .map((e) => e.receipt_path)
+      .filter((p): p is string => p !== null);
+
+    await Promise.all([
+      documents && documents.length > 0
+        ? supabase.storage.from("documents").remove(documents.map((d) => d.storage_path))
+        : Promise.resolve(),
+      receiptPaths.length > 0
+        ? supabase.storage.from("receipts").remove(receiptPaths)
+        : Promise.resolve(),
+    ]);
+
+    const { error } = await supabase.from("trips").delete().eq("id", params.tripId);
+    if (error) return data({ error: error.message }, { headers, status: 400 });
+    return redirect("/trips", { headers });
+  }
+
   const archivedAt = intent === "archive" ? new Date().toISOString() : null;
   if (intent === "archive" || intent === "restore") {
     const { error } = await supabase
@@ -175,6 +207,24 @@ export default function TripOverview({ loaderData, actionData }: Route.Component
                 <Archive aria-hidden="true" className="size-4" />
               )}
               {isArchived ? "Restore" : "Archive"}
+            </Button>
+          </Form>
+          <Form
+            method="post"
+            onSubmit={(e) => {
+              if (
+                !confirm(
+                  `Delete "${trip.name}"? This permanently deletes its itinerary, bookings, documents, checklist, packing list and budget. This cannot be undone.`,
+                )
+              ) {
+                e.preventDefault();
+              }
+            }}
+          >
+            <input type="hidden" name="intent" value="delete" />
+            <Button type="submit" variant="danger">
+              <Trash2 aria-hidden="true" className="size-4" />
+              Delete
             </Button>
           </Form>
         </div>
